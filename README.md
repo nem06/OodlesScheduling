@@ -1,0 +1,46 @@
+# Oodles scheduler UI
+
+This is a separate static UI project. It connects to the existing `stock-node-server` API, which saves schedules to the same PostgreSQL database through its existing `DATABASE_URL`. No database password or employee data is included in this repository.
+
+## Connect to the API
+
+1. Deploy the tested `stock-node-server` main branch to your existing API host. Keep its current `DATABASE_URL`.
+2. The API allows `https://nem06.github.io`, `http://127.0.0.1:5173`, and `http://localhost:5173` by default. Set `OODLES_UI_ORIGINS` only to override these with a comma-separated list of UI origins, without repository paths.
+3. The first signed-in request migrates existing schedules into employee and dated-shift tables, retaining the previous JSON as a protected backup. `npm run migrate:oodles` can also run this explicitly. Existing stock data is preserved.
+4. Open this UI and enter the API server's HTTPS address. It checks the scheduling API before asking you to sign in. Use your existing server username and password.
+5. Existing schedules load from PostgreSQL. For a new installation only, import your saved Oodles JSON or HTML once. Future changes save automatically through the API.
+
+`config.js` already uses your existing dashboard's API address, `https://stock-node-server.onrender.com`. The UI checks that address before opening sign-in. You can change it through the connection screen; your selection is remembered on that browser. Sign-in tokens are kept for the current browser session and are scoped to the selected server. The UI never connects directly to PostgreSQL.
+
+The original private import is outside this UI repo, at `../stock-node-server/oodles-private/Oodles Scheduling Data.json`. It has already been imported into the live database. Keep it private; importing again replaces current scheduling data.
+
+## Run locally
+
+```sh
+npm run dev
+```
+
+Open `http://127.0.0.1:5173/`. No dependency installation or build is needed to run the UI. Your API server must allow this origin. `UI_PORT` can choose a different port; update the allowed origin to match.
+
+## Host with GitHub Pages
+
+Push this UI project to its own GitHub repository. Publish its root directory through GitHub Pages. The site is plain HTML, CSS, and JavaScript, with no build step; `.nojekyll` is included. Only the UI code goes into this repository. The API server and database stay on their current host.
+
+See [GitHub's Pages publishing-source guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+
+## Daily use
+
+- Set the **Monday** date to open a week. Dates across the entry and visual tables update together. Use **Next week** for the following schedule, or **Copy previous week** when shifts are similar.
+- Select Start and End above. The weekly view updates below, using `5 TO CLOSE` or `11:30 TO 2:30`, without AM/PM or unnecessary `:00`. Employee colors and daily/employee/grand totals are preserved.
+- Sunday–Thursday CLOSE is 23:30. Friday–Saturday CLOSE is 02:30 the next day. Overnight hours count toward the starting date.
+- Add a person through **Employees → Add employee → Apply changes**. Their row appears automatically in the weekly and payroll views.
+- Wait for **Saved automatically** before closing the page. Saving updates PostgreSQL in the background and does not download a new HTML file.
+- Shift edits send only changed employee/date entries. Each shift occupies one database row, reused by weekly schedules and payroll. Adding an employee preserves existing shift records. The UI also supports the previous API's full-save format during deployment.
+- Choose the payroll month and **1–15** or **16–month end**, then **Export payroll Excel**. The API creates the supplied layout: Start, End, green daily Hours, blue date headings, employee totals, and daily/grand totals.
+- Use **Download weekly image** for your schedule screenshot. **Download backup** is an optional JSON export.
+
+Incomplete shifts can be saved while you enter them. CHECK marks invalid or incomplete shifts, and payroll export waits until you correct them. Connection failures retry while keeping unsaved edits in the open page. Another window's newer save produces a warning before any overwrite; back up the unsaved changes and reload.
+
+## Development checks
+
+Keep the API checkout next to this project as `../stock-node-server`, or set `OODLES_SERVER_REPO` to its absolute path. Install development dependencies in both projects, then run `npm test` here. The tests run the real API and login against disposable PostgreSQL with synthetic employees. They do not use the deployed database. The scheduling rules in `core.js` are mirrored in the API's `oodles/core.js`; update both together when changing business hours.

@@ -1,0 +1,13 @@
+{
+  "name": "oodles-scheduler-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static scheduling UI for the existing Oodles Node API and PostgreSQL database",
+  "scripts": {
+    "dev": "node dev-server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

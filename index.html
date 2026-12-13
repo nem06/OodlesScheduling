@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oodles scheduling</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Oodles scheduling</h1>
+    <div class="header-actions">
+      <span id="save-state" role="status">Opening saved schedule…</span>
+      <button id="employees-button" type="button" disabled>Employees</button>
+      <button id="sign-out" type="button" hidden>Sign out</button>
+      <button id="save-button" class="primary" type="button" disabled>Save now</button>
+    </div>
+  </header>
+  <section id="connection-panel" class="panel login-panel" aria-labelledby="connection-title" hidden>
+    <h2 id="connection-title">Connect your server</h2>
+    <p>Enter the address of your existing Node.js API server. Your schedules save to its PostgreSQL database.</p>
+    <form id="connection-form">
+      <label>API server address <input id="server-url" type="url" placeholder="https://your-server.example.com" required></label>
+      <p id="connection-origin"></p>
+      <p id="connection-error" class="dialog-error" role="alert"></p>
+      <button id="connect-button" class="primary" type="submit">Connect</button>
+    </form>
+  </section>
+  <section id="login-panel" class="panel login-panel" aria-labelledby="login-title" hidden>
+    <h2 id="login-title">Sign in to Oodles</h2>
+    <p>Use your existing server username and password to open your schedules.</p>
+    <p id="server-label"></p>
+    <form id="login-form">
+      <label>Username <input id="login-username" autocomplete="username" required></label>
+      <label>Password <input id="login-password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" role="alert"></p>
+      <button id="login-button" class="primary" type="submit">Sign in</button>
+      <button id="change-server" type="button">Change server</button>
+    </form>
+  </section>
+  <p id="startup-message" class="panel" role="status">Opening saved schedule…</p>
+  <main id="app-main" hidden>
+    <div id="save-error" class="panel save-warning" role="alert" hidden>
+      <p id="save-error-message"></p>
+      <div class="actions"><button id="retry-save" type="button">Retry save</button><button id="backup-unsaved" type="button">Back up unsaved changes</button><button id="reload-data" type="button">Reload data</button></div>
+    </div>
+    <div id="setup-note" class="panel" hidden>
+      <h2>Bring in your schedules</h2>
+      <p>Import your saved scheduling data once, or use Employees to add your first employee.</p>
+      <button id="import-initial" class="primary" type="button">Import saved schedules</button>
+    </div>
+    <section id="entry-panel" class="panel" aria-labelledby="entry-title">
+      <div class="section-bar"><h2 id="entry-title">Shift entry</h2><span id="week-label"></span></div>
+      <div class="week-controls">
+        <button id="previous-week" type="button">Previous week</button>
+        <label>Monday <input id="week-input" type="date" required></label>
+        <button id="next-week" type="button">Next week</button>
+        <span class="spacer"></span>
+        <button id="copy-week" type="button">Copy previous week</button>
+      </div>
+      <div class="table-scroll">
+        <table id="entry-table" aria-label="Weekly shift entry"><thead id="entry-head"></thead><tbody id="entry-body"></tbody></table>
+      </div>
+      <p id="entry-errors" role="alert"></p>
+    </section>
+    <section id="weekly-panel" class="panel" aria-labelledby="weekly-title">
+      <div class="section-bar">
+        <h2 id="weekly-title">Weekly view</h2>
+        <div class="actions"><button id="weekly-image" type="button">Download weekly image</button><button id="print-week" type="button">Print week</button></div>
+      </div>
+      <div class="table-scroll"><table id="weekly-table" aria-label="Weekly schedule"><thead id="weekly-head"></thead><tbody id="weekly-body"></tbody><tfoot id="weekly-foot"></tfoot></table></div>
+    </section>
+    <section id="payroll-panel" class="panel" aria-labelledby="payroll-title">
+      <div class="section-bar"><h2 id="payroll-title">Payroll</h2><button id="payroll-xlsx" type="button">Export payroll Excel</button></div>
+      <div class="payroll-controls">
+        <label>Month <input id="payroll-month" type="month" required></label>
+        <label>Period <select id="payroll-half" aria-label="Period"><option value="1">1–15</option><option value="2">16–month end</option></select></label>
+        <span id="payroll-period" class="payroll-period"></span>
+      </div>
+      <div class="table-scroll"><table id="payroll-table" aria-label="Payroll shifts and hours"><thead id="payroll-head"></thead><tbody id="payroll-body"></tbody><tfoot id="payroll-foot"></tfoot></table></div>
+    </section>
+    <p class="save-note">Changes save automatically. Use Next week for the following schedule, or Copy previous week to reuse its shifts. Add a person with Employees, then Add employee.</p>
+    <div class="data-actions"><button id="import-data" type="button">Import data</button><button id="download-backup" type="button">Download backup</button></div>
+    <input id="import-file" type="file" accept=".json,.html,.htm,application/json,text/html" hidden>
+  </main>
+  <dialog id="employee-dialog" aria-labelledby="employees-title">
+    <h2 id="employees-title">Employees</h2>
+    <form id="employee-form">
+      <div id="employee-list" class="employee-list"></div>
+      <p id="employee-error" class="dialog-error" role="alert"></p>
+      <div class="dialog-footer">
+        <button id="add-employee" type="button">Add employee</button>
+        <div class="actions"><button id="cancel-employees" type="button">Cancel</button><button type="submit" class="primary">Apply changes</button></div>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="./config.js" defer></script>
+  <script src="./core.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

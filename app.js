@@ -1,0 +1,564 @@
+'use strict';
+let serverBase = '';
+let accessToken = '';
+let appStarted = false;
+let resumeAfterLogin;
+const tokenKey = () => `oodles-access-token:${serverBase}`;
+function normaliseServer(value) {
+  const url = new URL(value);
+  const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('Use your server’s HTTPS address. HTTP is supported for localhost previews.');
+  if (url.username || url.password || url.search || url.hash) throw new Error('Enter the server address without a username, password, query, or fragment.');
+  return url.href.replace(/\/+$/,'');
+}
+function useServer(value) {
+  serverBase = normaliseServer(value);
+  accessToken = sessionStorage.getItem(tokenKey()) || '';
+  document.getElementById('server-label').textContent = `Server: ${serverBase}`;
+}
+async function checkServer(candidate) {
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),15000);
+  let response;
+  try { response = await fetch(`${candidate}/oodles/api/health`,{cache:'no-store',signal:controller.signal}); }
+  finally { clearTimeout(timer); }
+  let info;
+  try { info = await response.json(); } catch { info = {}; }
+  if (!response.ok || info.app !== 'oodles-scheduler') throw new Error('The scheduler API is not ready at this address. Deploy the updated Node server first.');
+}
+function showConnection(message = '') {
+  document.getElementById('connection-panel').hidden = false;
+  document.getElementById('login-panel').hidden = true;
+  document.getElementById('startup-message').hidden = true;
+  document.getElementById('connection-error').textContent = message;
+  document.getElementById('server-url').value = serverBase;
+  document.getElementById('connection-origin').textContent = `Allow this UI origin on your API server: ${location.origin}`;
+  document.getElementById('save-state').textContent = 'Connect to load shifts';
+}
+function showLogin(message = '') {
+  document.getElementById('connection-panel').hidden = true;
+  document.getElementById('login-panel').hidden = false;
+  document.getElementById('login-error').textContent = message;
+  document.getElementById('startup-message').hidden = true;
+  document.getElementById('app-main').hidden = true;
+  document.getElementById('employees-button').disabled = true;
+  document.getElementById('save-button').disabled = true;
+  document.getElementById('sign-out').hidden = true;
+  document.getElementById('change-server').disabled = appStarted;
+  document.getElementById('save-state').textContent = appStarted ? 'Sign in to save changes' : 'Sign in to load shifts';
+}
+async function apiFetch(endpoint, options = {}) {
+  const { anonymous = false, ...requestOptions } = options;
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),20000);
+  try {
+    const response = await fetch(`${serverBase}/oodles/api/${endpoint}`,{
+      ...requestOptions, signal:controller.signal,
+      headers:{...requestOptions.headers,...(anonymous ? {} : {Authorization:accessToken})}
+    });
+    if (!anonymous && [401,403].includes(response.status)) showLogin('Please sign in to access the saved schedule.');
+    return response;
+  } finally { clearTimeout(timer); }
+}
+async function openApp() {
+  try { await startApp(); appStarted = true; }
+  catch (error) { showLogin(error.message || 'Could not open the scheduler.'); }
+}
+document.getElementById('change-server').addEventListener('click',()=>{if(!appStarted)showConnection();});
+document.getElementById('connection-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if (appStarted) return;
+  const button = document.getElementById('connect-button');
+  button.disabled = true;
+  try {
+    const candidate = normaliseServer(document.getElementById('server-url').value.trim());
+    await checkServer(candidate);
+    useServer(candidate);
+    localStorage.setItem('oodles-server-url',serverBase);
+    if (accessToken) await openApp(); else showLogin();
+  } catch (error) {
+    document.getElementById('connection-error').textContent = error instanceof TypeError || error.name === 'AbortError'
+      ? `Could not connect. Check the server address and set OODLES_UI_ORIGINS to ${location.origin} on that server.`
+      : error.message;
+  } finally { button.disabled = false; }
+});
+document.getElementById('login-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button = document.getElementById('login-button');
+  const password = document.getElementById('login-password');
+  button.disabled = true;
+  document.getElementById('login-error').textContent = '';
+  try {
+    const response = await apiFetch('login',{
+      anonymous:true, method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:document.getElementById('login-username').value,password:password.value})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Sign-in failed.');
+    const token = result.accesstoken || result.AccessToken || result.accessToken;
+    if (typeof token !== 'string' || !token) throw new Error('The server did not return an access token.');
+    accessToken = token;
+    sessionStorage.setItem(tokenKey(),token);
+    password.value = '';
+    if (appStarted) await resumeAfterLogin(); else await openApp();
+  } catch (error) { document.getElementById('login-error').textContent = error.message || 'Could not reach the server.'; }
+  finally { button.disabled = false; }
+});
+
+    async function startApp() {
+    const initialResponse = await apiFetch('data',{cache:'no-store'});
+    const initial = await initialResponse.json();
+    if (!initialResponse.ok) throw new Error(initial.error || 'Could not open the saved schedule.');
+    let state = initial.data;
+    let serverRevision = initial.revision;
+    const supportsShiftSaves = initial.storageModel === 'relational';
+    let changeVersion = 0;
+    let savedVersion = 0;
+    let fullSaveVersion = 0;
+    const changedShifts = new Map();
+    let pendingSave = null;
+    let savePromise = null;
+    let saveTimer;
+    let retryTimer;
+    let saveConflict = false;
+    let dirty = false;
+    let employeeDraft = [];
+    let toastTimer;
+    const byId = id => document.getElementById(id);
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+    function cell(row, tag, text, className) {
+      const node = element(tag,text,className);
+      row.append(node);
+      return node;
+    }
+    function coloredCell(row, text, employee, className) {
+      const node = cell(row,'td',text,className);
+      node.style.backgroundColor = employee.color;
+      node.style.color = Oodles.textColor(employee.color);
+      return node;
+    }
+    function notify(message) {
+      byId('toast').textContent = message;
+      byId('toast').hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=>{byId('toast').hidden=true;},5000);
+    }
+    function markDirty(shift) {
+      dirty = true;
+      changeVersion++;
+      if (shift) changedShifts.set(`${shift.employeeId}/${shift.date}`,{version:changeVersion,shift});
+      else fullSaveVersion = changeVersion;
+      byId('save-state').textContent = saveConflict ? 'Changes not saved' : 'Saving…';
+      byId('save-state').classList.add('dirty');
+      document.title = 'Oodles scheduling (saving)';
+      clearTimeout(saveTimer);
+      if (!saveConflict) saveTimer = setTimeout(saveApp,350);
+    }
+    function markSaved(message) {
+      dirty = false;
+      byId('save-state').textContent = message;
+      byId('save-state').classList.remove('dirty');
+      byId('save-error').hidden = true;
+      document.title = 'Oodles scheduling';
+    }
+    function showSaveError(message, conflict) {
+      byId('save-state').textContent = 'Changes not saved';
+      byId('save-state').classList.add('dirty');
+      byId('save-error').hidden = false;
+      byId('save-error-message').textContent = message;
+      byId('retry-save').disabled = conflict;
+      saveConflict = conflict;
+    }
+    async function saveApp() {
+      clearTimeout(saveTimer);
+      clearTimeout(retryTimer);
+      if (saveConflict) return false;
+      if (savePromise) {
+        const success = await savePromise;
+        return success && dirty ? saveApp() : success;
+      }
+      if (!dirty) return true;
+      if (!pendingSave) {
+        const partial = supportsShiftSaves && fullSaveVersion <= savedVersion;
+        pendingSave = {
+          version:changeVersion,
+          writeId:crypto.randomUUID(),
+          revision:serverRevision,
+          partial,
+          payload:partial
+            ? {shifts:[...changedShifts.values()].map(item=>({...item.shift}))}
+            : {data:JSON.parse(JSON.stringify(state))}
+        };
+      }
+      const attempt = pendingSave;
+      byId('save-button').disabled = true;
+      savePromise = (async()=>{
+        try {
+          const body = JSON.stringify({writeId:attempt.writeId,revision:attempt.revision,...attempt.payload});
+          const response = await apiFetch(attempt.partial?'shifts':'data',{
+            method:attempt.partial?'PATCH':'PUT',
+            headers:{'Content-Type':'application/json'},
+            body,
+            keepalive:new Blob([body]).size < 60000
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            if ([401,403].includes(response.status)) { showSaveError('Sign in again to save your pending changes.',false); return false; }
+            const permanent = [400,409,413].includes(response.status);
+            showSaveError(result.error || 'Could not save the schedule.',permanent);
+            if (!permanent) retryTimer = setTimeout(saveApp,3000);
+            return false;
+          }
+          serverRevision = result.revision;
+          state.savedAt = result.savedAt;
+          pendingSave = null;
+          savedVersion = attempt.version;
+          for (const [key,item] of changedShifts) if (item.version <= attempt.version) changedShifts.delete(key);
+          if (changeVersion === attempt.version) markSaved('Saved automatically');
+          return true;
+        } catch (error) {
+          showSaveError('Could not reach the server. Keep this window open. Saving will retry automatically.',false);
+          retryTimer = setTimeout(saveApp,3000);
+          return false;
+        } finally {
+          savePromise = null;
+          byId('save-button').disabled = false;
+        }
+      })();
+      const success = await savePromise;
+      return success && dirty ? saveApp() : success;
+    }
+    function weeklyDates() { return Array.from({length:7},(_,day)=>Oodles.addDays(state.settings.week,day)); }
+    function renderHeaders(target, dates) {
+      const top = element('tr');
+      const second = element('tr',undefined,'day-row');
+      const employee = cell(top,'th','Employee','employee-head');
+      employee.rowSpan = 2;
+      for (const date of dates) {
+        cell(top,'th',Oodles.shortDate(date));
+        cell(second,'th',Oodles.DAY_NAMES[Oodles.dayIndex(date)]);
+      }
+      const total = cell(top,'th','TOTAL','total-head');
+      total.rowSpan = 2;
+      byId(target).replaceChildren(top,second);
+    }
+    function renderFooter(target, summary) {
+      const row = element('tr');
+      cell(row,'th','TOTAL');
+      for (const day of summary.daily) cell(row,'td',day.error?'CHECK':Oodles.hoursLabel(day.minutes),day.error?'bad':'');
+      const total = cell(row,'td',summary.error?'CHECK':Oodles.hoursLabel(summary.minutes),summary.error?'bad':'');
+      total.dataset.grandTotal = 'true';
+      byId(target).replaceChildren(row);
+    }
+    function renderWeekly() {
+      const dates = weeklyDates();
+      const summary = Oodles.summarise(state,dates);
+      renderHeaders('weekly-head',dates);
+      const rows = summary.rows.map(record=>{
+        const row = element('tr');
+        coloredCell(row,record.employee.name,record.employee,'name-cell');
+        for (const shift of record.shifts) coloredCell(row,shift.label,record.employee,shift.error?'bad':'');
+        cell(row,'td',record.error?'CHECK':Oodles.hoursLabel(record.minutes),`total-cell${record.error?' bad':''}`);
+        return row;
+      });
+      byId('weekly-body').replaceChildren(...rows);
+      renderFooter('weekly-foot',summary);
+    }
+    function renderPayroll() {
+      const dates = Oodles.periodDates(state.settings.month,state.settings.half);
+      const summary = Oodles.summarise(state,dates);
+      byId('payroll-month').value = state.settings.month;
+      byId('payroll-half').value = state.settings.half;
+      byId('payroll-period').textContent = `${Oodles.shortDate(dates[0])} – ${Oodles.shortDate(dates.at(-1))} ${dates[0].slice(0,4)}`;
+      renderHeaders('payroll-head',dates);
+      const rows = summary.rows.map(record=>{
+        const row = element('tr');
+        coloredCell(row,record.employee.name,record.employee,'name-cell');
+        for (const shift of record.shifts) {
+          const content = coloredCell(row,undefined,record.employee,shift.error?'bad':'');
+          content.append(element('div',shift.label||'—',`payroll-shift${shift.empty?' empty':''}`));
+          content.append(element('div',shift.error?'Check times':`${Oodles.hoursLabel(shift.minutes)} h`,'payroll-hours'));
+        }
+        cell(row,'td',record.error?'CHECK':Oodles.hoursLabel(record.minutes),`total-cell${record.error?' bad':''}`);
+        return row;
+      });
+      byId('payroll-body').replaceChildren(...rows);
+      byId('payroll-table').style.minWidth = `${260+dates.length*103}px`;
+      renderFooter('payroll-foot',summary);
+    }
+    function updateEntrySummary() {
+      const summary = Oodles.summarise(state,weeklyDates());
+      const errors = [];
+      for (const record of summary.rows) {
+        const row = [...byId('entry-body').children].find(row=>row.dataset.employeeId===record.employee.id);
+        row.lastElementChild.textContent = record.error?'CHECK':Oodles.hoursLabel(record.minutes);
+        row.lastElementChild.classList.toggle('bad',record.error);
+        record.shifts.forEach((shift,day)=>{
+          row.querySelectorAll(`select[data-day="${day}"]`).forEach(select=>{
+            select.classList.toggle('invalid',Boolean(shift.error));
+            select.setAttribute('aria-invalid',String(Boolean(shift.error)));
+            select.title = shift.error || '';
+          });
+          if (shift.error) errors.push(`${record.employee.name}, ${Oodles.DAY_NAMES[day]} — ${shift.error}.`);
+        });
+      }
+      byId('entry-errors').textContent = errors.join(' ');
+    }
+    function changeShift(employeeId, day, part, value, row) {
+      const week = state.weeks[state.settings.week] ||= {};
+      const shifts = week[employeeId] ||= Array.from({length:7},()=>({start:'',end:''}));
+      shifts[day][part] = value;
+      if (part==='start' && !value) {
+        shifts[day].end = '';
+        row.querySelector(`select[data-day="${day}"][data-part="end"]`).value = '';
+      }
+      markDirty({employeeId,date:Oodles.addDays(state.settings.week,day),...shifts[day]});
+      updateEntrySummary();
+      renderWeekly();
+      renderPayroll();
+    }
+    function renderEntry() {
+      const dates = weeklyDates();
+      byId('week-input').value = state.settings.week;
+      byId('week-label').textContent = `${Oodles.shortDate(dates[0])} – ${Oodles.shortDate(dates[6])} ${state.settings.week.slice(0,4)}`;
+      const headers = element('tr');
+      const fields = element('tr',undefined,'field-row');
+      const names = cell(headers,'th','Employee','employee-head');
+      names.rowSpan = 2;
+      dates.forEach((date,day)=>{
+        const heading = cell(headers,'th',`${Oodles.DAY_NAMES[day]} ${Oodles.shortDate(date)}`);
+        heading.colSpan = 2;
+        cell(fields,'th','Start'); cell(fields,'th','End');
+      });
+      const total = cell(headers,'th','Hours','total-head'); total.rowSpan=2;
+      byId('entry-head').replaceChildren(headers,fields);
+      const rows = state.employees.map(employee=>{
+        const row = element('tr'); row.dataset.employeeId = employee.id;
+        coloredCell(row,employee.name,employee,'name-cell');
+        dates.forEach((date,day)=>{
+          const shift = Oodles.shiftAt(state,date,employee.id);
+          for (const part of ['start','end']) {
+            const td = cell(row,'td');
+            const select = element('select');
+            select.dataset.day = day; select.dataset.part = part;
+            select.setAttribute('aria-label',`${employee.name}, ${Oodles.DAY_NAMES[day]}, ${part}`);
+            const blank = element('option','—'); blank.value=''; select.append(blank);
+            const options = Oodles.timeChoices(date,part==='end');
+            if (shift[part] && !options.includes(shift[part])) options.push(shift[part]);
+            for (const value of options) { const option=element('option',value); option.value=value; select.append(option); }
+            select.value = shift[part] || '';
+            select.addEventListener('change',()=>changeShift(employee.id,day,part,select.value,row));
+            td.append(select);
+          }
+        });
+        cell(row,'td','0','total-cell');
+        return row;
+      });
+      byId('entry-body').replaceChildren(...rows);
+      updateEntrySummary();
+    }
+    function renderAll() { renderEntry(); renderWeekly(); renderPayroll(); byId('setup-note').hidden = state.employees.length > 0; }
+    function selectWeek(week) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
+      state.settings.week = Oodles.mondayOf(week);
+      markDirty(); renderAll();
+    }
+    function copyPreviousWeek() {
+      const previous = state.weeks[Oodles.addDays(state.settings.week,-7)] || {};
+      const hasShifts = week=>Object.values(week).some(days=>days.some(shift=>shift.start||shift.end));
+      if (!hasShifts(previous)) { notify('The previous week has no shifts to copy.'); return; }
+      if (hasShifts(state.weeks[state.settings.week]||{}) && !window.confirm('Replace this week’s shifts with the previous week?')) return;
+      state.weeks[state.settings.week] = JSON.parse(JSON.stringify(previous));
+      markDirty(); renderAll(); notify('Previous week copied. Edit the shifts above.');
+    }
+    function renderEmployees() {
+      byId('employee-list').replaceChildren(...employeeDraft.map((employee,index)=>{
+        const row = element('div',undefined,'employee-edit');
+        const name = element('input'); name.value=employee.name; name.required=true; name.maxLength=120;
+        name.setAttribute('aria-label',`Employee ${index+1} name`);
+        name.addEventListener('input',()=>{employee.name=name.value;});
+        const color = element('input'); color.type='color'; color.value=employee.color;
+        color.setAttribute('aria-label',`Employee ${index+1} row color`);
+        color.addEventListener('input',()=>{employee.color=color.value;});
+        row.append(name,color); return row;
+      }));
+    }
+    function openEmployees() {
+      employeeDraft = JSON.parse(JSON.stringify(state.employees));
+      byId('employee-error').textContent = '';
+      renderEmployees(); byId('employee-dialog').showModal();
+    }
+    function addEmployee() {
+      let number = Math.max(0,...employeeDraft.map(employee=>Number(employee.id.replace(/^E/,''))||0))+1;
+      while (employeeDraft.some(employee=>employee.id===`E${String(number).padStart(3,'0')}`)) number++;
+      employeeDraft.push({id:`E${String(number).padStart(3,'0')}`,name:'',color:'#ffffff'});
+      renderEmployees();
+      byId('employee-list').lastElementChild.querySelector('input').focus();
+    }
+    function applyEmployees(event) {
+      event.preventDefault();
+      const names = employeeDraft.map(employee=>employee.name.trim().toLowerCase());
+      if (names.some(name=>!name) || new Set(names).size!==names.length) {
+        byId('employee-error').textContent = 'Give every employee a different, nonempty name.'; return;
+      }
+      state.employees = employeeDraft.map(employee=>({...employee,name:employee.name.trim()}));
+      byId('employee-dialog').close(); markDirty(); renderAll();
+    }
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const link = element('a'); link.href=url; link.download=filename;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+    async function downloadPayrollXlsx() {
+      const button = byId('payroll-xlsx');
+      button.disabled = true;
+      try {
+        if (!await saveApp()) {
+          notify('Save your changes successfully before exporting payroll.');
+          return;
+        }
+        const dates = Oodles.periodDates(state.settings.month,state.settings.half);
+        const summary = Oodles.summarise(state,dates);
+        if (summary.error) {
+          notify('Correct the shifts marked CHECK before exporting payroll.');
+          return;
+        }
+        const response = await apiFetch('payroll.xlsx',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({month:state.settings.month,half:state.settings.half,revision:serverRevision})
+        });
+        if (!response.ok) {
+          const result = await response.json();
+          if (response.status === 409) showSaveError(result.error,true);
+          throw new Error(result.error || 'Could not export payroll.');
+        }
+        downloadBlob(await response.blob(),`Payroll ${dates[0]} to ${dates.at(-1)}.xlsx`);
+      } catch (error) {
+        notify(error.message);
+      } finally { button.disabled = false; }
+    }
+    function downloadWeeklyImage() {
+      const dates = weeklyDates();
+      const summary = Oodles.summarise(state,dates);
+      const widths = [285,...Array(7).fill(145),92];
+      const headerHeight=30, rowHeight=39, footerHeight=39;
+      const width=widths.reduce((sum,value)=>sum+value,0);
+      const height=headerHeight*2+summary.rows.length*rowHeight+footerHeight;
+      const canvas=document.createElement('canvas'); canvas.width=width*2; canvas.height=height*2;
+      const ctx=canvas.getContext('2d'); ctx.scale(2,2); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,width,height);
+      function draw(x,y,w,h,text,fill,bold=false,textColor='#111111') {
+        ctx.fillStyle=fill; ctx.fillRect(x,y,w,h);
+        ctx.strokeStyle='#222222'; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+        ctx.fillStyle=textColor; ctx.textAlign='center'; ctx.textBaseline='middle';
+        let size=16; ctx.font=`${bold?'bold ':''}${size}px Arial`;
+        while(ctx.measureText(text).width>w-12 && size>11) { size--; ctx.font=`${bold?'bold ':''}${size}px Arial`; }
+        ctx.fillText(text,x+w/2,y+h/2);
+      }
+      draw(0,0,widths[0],headerHeight*2,'Employee','#aacce8',true);
+      let x=widths[0];
+      dates.forEach((date,index)=>{
+        draw(x,0,widths[index+1],headerHeight,Oodles.shortDate(date),'#aacce8',true);
+        draw(x,headerHeight,widths[index+1],headerHeight,Oodles.DAY_NAMES[index],'#f0cfea',true); x+=widths[index+1];
+      });
+      draw(x,0,widths[8],headerHeight*2,'TOTAL','#dcf2d0',true);
+      summary.rows.forEach((record,index)=>{
+        const y=headerHeight*2+index*rowHeight; let x=0;
+        draw(x,y,widths[0],rowHeight,record.employee.name,record.employee.color,true,Oodles.textColor(record.employee.color)); x+=widths[0];
+        record.shifts.forEach((shift,day)=>{draw(x,y,widths[day+1],rowHeight,shift.label,shift.error?'#ffe9e9':record.employee.color,false,Oodles.textColor(record.employee.color)); x+=widths[day+1];});
+        draw(x,y,widths[8],rowHeight,record.error?'CHECK':Oodles.hoursLabel(record.minutes),'#dcf2d0',true);
+      });
+      const y=headerHeight*2+summary.rows.length*rowHeight; x=0;
+      draw(x,y,widths[0],footerHeight,'TOTAL','#bfe6f2',true); x+=widths[0];
+      summary.daily.forEach((day,index)=>{draw(x,y,widths[index+1],footerHeight,day.error?'CHECK':Oodles.hoursLabel(day.minutes),'#bfe6f2',true);x+=widths[index+1];});
+      draw(x,y,widths[8],footerHeight,summary.error?'CHECK':Oodles.hoursLabel(summary.minutes),'#bfe6f2',true);
+      canvas.toBlob(blob=>downloadBlob(blob,`Weekly schedule ${state.settings.week}.png`),'image/png');
+    }
+    byId('previous-week').addEventListener('click',()=>selectWeek(Oodles.addDays(state.settings.week,-7)));
+    byId('next-week').addEventListener('click',()=>selectWeek(Oodles.addDays(state.settings.week,7)));
+    byId('week-input').addEventListener('change',event=>{if(event.target.value)selectWeek(event.target.value);else event.target.value=state.settings.week;});
+    byId('copy-week').addEventListener('click',copyPreviousWeek);
+    byId('payroll-month').addEventListener('change',event=>{if(event.target.value){state.settings.month=event.target.value;markDirty();renderPayroll();}else event.target.value=state.settings.month;});
+    byId('payroll-half').addEventListener('change',event=>{state.settings.half=event.target.value;markDirty();renderPayroll();});
+    byId('employees-button').addEventListener('click',openEmployees);
+    byId('add-employee').addEventListener('click',addEmployee);
+    byId('cancel-employees').addEventListener('click',()=>byId('employee-dialog').close());
+    byId('employee-form').addEventListener('submit',applyEmployees);
+    byId('save-button').addEventListener('click',saveApp);
+    byId('payroll-xlsx').addEventListener('click',downloadPayrollXlsx);
+    byId('weekly-image').addEventListener('click',downloadWeeklyImage);
+    byId('print-week').addEventListener('click',()=>window.print());
+    window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
+    byId('retry-save').addEventListener('click',saveApp);
+    byId('backup-unsaved').addEventListener('click',()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'Oodles unsaved changes.json'));
+    byId('reload-data').addEventListener('click',()=>{
+      if (dirty && !confirm('Reload the saved data? Back up your unsaved changes first.')) return;
+      dirty = false;
+      location.reload();
+    });
+    document.addEventListener('visibilitychange',()=>{if(document.hidden && dirty)saveApp();});
+    byId('employees-button').disabled = false;
+    byId('save-button').disabled = false;
+    byId('startup-message').hidden = true;
+    byId('app-main').hidden = false;
+    byId('login-panel').hidden = true;
+    byId('sign-out').hidden = false;
+    resumeAfterLogin = async () => {
+      byId('login-panel').hidden = true;
+      byId('app-main').hidden = false;
+      byId('employees-button').disabled = false;
+      byId('save-button').disabled = false;
+      byId('sign-out').hidden = false;
+      if (dirty) await saveApp();
+    };
+    byId('sign-out').addEventListener('click',async()=>{
+      if (!await saveApp()) { notify('Keep this window open until your pending changes have saved.'); return; }
+      sessionStorage.removeItem(tokenKey());
+      accessToken = '';
+      location.reload();
+    });
+    byId('download-backup').addEventListener('click',()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),`Oodles backup ${state.settings.week}.json`));
+    for (const id of ['import-data','import-initial']) byId(id).addEventListener('click',()=>byId('import-file').click());
+    byId('import-file').addEventListener('change',async event=>{
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      if (file.size > 25 * 1024 * 1024) { notify('Choose a backup smaller than 25 MB.'); return; }
+      try {
+        if (!await saveApp()) { notify('Save your pending changes before importing a backup.'); return; }
+        let text = await file.text();
+        if (/\.html?$/i.test(file.name)) {
+          const parsed = new DOMParser().parseFromString(text,'text/html');
+          text = parsed.getElementById('app-data')?.textContent || '';
+        }
+        const response = await apiFetch('validate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:JSON.parse(text)})});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'This backup could not be opened.');
+        if (!confirm(`Import ${result.data.employees.length} employees and their schedules?${state.employees.length ? ' This replaces the saved scheduling data.' : ''}`)) return;
+        state = result.data;
+        markDirty(); renderAll();
+        if (await saveApp()) notify('Scheduling data imported and saved.');
+      } catch (error) { notify(error instanceof SyntaxError ? 'Choose an Oodles JSON backup or a saved scheduling HTML file.' : error.message); }
+    });
+    markSaved('All changes saved');
+    renderAll();
+    }
+
+
+async function boot() { try {
+  const configuredServer = localStorage.getItem('oodles-server-url') || window.OODLES_CONFIG?.serverUrl;
+  if (configuredServer) {
+    useServer(configuredServer);
+    await checkServer(serverBase);
+    if (accessToken) await openApp(); else showLogin();
+  } else showConnection();
+} catch (error) { showConnection(error instanceof TypeError || error.name === 'AbortError'
+  ? `Could not connect. Set OODLES_UI_ORIGINS to ${location.origin} on your API server and check its address.`
+  : error.message); } }
+boot();
