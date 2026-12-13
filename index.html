@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oodles scheduling</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=employee-order">
 </head>
 <body>
   <header class="app-header">
@@ -74,6 +74,7 @@
   </main>
   <dialog id="employee-dialog" aria-labelledby="employees-title">
     <h2 id="employees-title">Employees</h2>
+    <p class="dialog-help">Use ↑ and ↓ to change the employee order, then Apply changes. This order is used in schedules, payroll and exports.</p>
     <p class="dialog-help">Turn Enabled off to hide an employee from weeks with no shifts. Their existing shifts and payroll history are kept. You can enable them again here.</p>
     <form id="employee-form">
       <div id="employee-list" class="employee-list"></div>
@@ -98,6 +99,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js" defer></script>
-  <script src="./app.js?v=authenticated-header" defer></script>
+  <script src="./app.js?v=employee-order" defer></script>
 </body>
 </html>

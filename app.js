@@ -356,7 +356,8 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     function renderEmployees() {
       byId('employee-list').replaceChildren(...employeeDraft.map((employee,index)=>{
         const row = element('div',undefined,'employee-edit');
-        const name = element('input'); name.value=employee.name; name.required=true; name.maxLength=120;
+        row.dataset.employeeId=employee.id; row.tabIndex=-1;
+        const name = element('input',undefined,'employee-name'); name.value=employee.name; name.required=true; name.maxLength=120;
         name.setAttribute('aria-label',`Employee ${index+1} name`);
         name.addEventListener('input',()=>{employee.name=name.value;});
         const color = element('input'); color.type='color'; color.value=employee.color;
@@ -369,8 +370,27 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
         checkbox.disabled = !supportsManagement;
         checkbox.addEventListener('change',()=>{employee.active=checkbox.checked;});
         enabled.append(checkbox,document.createTextNode('Enabled'));
-        row.append(name,color,enabled); return row;
+        const order=element('div',undefined,'employee-order');
+        for (const [offset,label,symbol] of [[-1,'up','↑'],[1,'down','↓']]) {
+          const button=element('button',symbol); button.type='button'; button.dataset.move=offset;
+          button.title=`Move ${label}`;
+          button.setAttribute('aria-label',`Move ${employee.name || `employee ${index+1}`} ${label}`);
+          button.disabled=index+offset<0 || index+offset>=employeeDraft.length;
+          button.addEventListener('click',()=>moveEmployee(index,offset));
+          order.append(button);
+        }
+        row.append(name,color,enabled,order); return row;
       }));
+    }
+    function moveEmployee(index,offset) {
+      const destination=index+offset;
+      if (destination<0 || destination>=employeeDraft.length) return;
+      const [employee]=employeeDraft.splice(index,1);
+      employeeDraft.splice(destination,0,employee);
+      renderEmployees();
+      const row=byId('employee-list').querySelector(`[data-employee-id="${employee.id}"]`);
+      const button=row.querySelector(`button[data-move="${offset}"]`);
+      (button.disabled ? row : button).focus();
     }
     function openEmployees() {
       employeeDraft = JSON.parse(JSON.stringify(state.employees));

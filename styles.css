@@ -63,7 +63,9 @@
     dialog::backdrop { background:#152d4160; }
     dialog h2 { margin-bottom:16px; }
     .employee-list { display:grid; gap:8px; max-height:42vh; overflow:auto; margin-bottom:16px; }
-    .employee-edit { display:grid; grid-template-columns:minmax(0,1fr) 45px 105px; gap:10px; align-items:center; }
+    .employee-edit { display:grid; grid-template-columns:minmax(0,1fr) 45px 105px max-content; gap:8px; align-items:center; }
+    .employee-order { display:flex; gap:4px; }
+    .employee-order button { padding:6px 8px; min-width:30px; font-size:16px; }
     .employee-edit input[type=color] { width:45px; padding:3px; }
     .employee-enabled { display:flex; align-items:center; gap:7px; font-size:14px; cursor:pointer; }
     .employee-enabled input { min-height:0; width:17px; height:17px; margin:0; accent-color:#214f71; }
@@ -88,6 +90,10 @@
       .section-bar { align-items:flex-start; }
       h1 { font-size:21px; }
       .week-controls .spacer { display:none; }
+    }
+    @media(max-width:550px) {
+      .employee-edit { grid-template-columns:45px minmax(0,1fr) max-content; }
+      .employee-name { grid-column:1 / -1; }
     }
     @media print {
       @page { size:landscape; margin:9mm; }

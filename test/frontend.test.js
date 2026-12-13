@@ -203,6 +203,43 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     assert.equal(shift('E003',0,'start').options[1].value,'12:00');
     assert.equal((await store.read()).data.employees.find(employee=>employee.id==='E002').active,false);
     assert.equal(byId('payroll-foot').querySelector('[data-grand-total]').textContent,'29');
+    const beforeReorder=await store.read();
+    const originalShifts=(await localPool.query('SELECT * FROM oodles.shifts ORDER BY employee_id,shift_date')).rows;
+    const draftOrder=()=>[...byId('employee-list').children].map(row=>row.dataset.employeeId);
+    const move=(id,offset)=>byId('employee-list').querySelector(`.employee-edit[data-employee-id="${id}"] button[data-move="${offset}"]`).click();
+    click('employees-button');
+    assert.equal(byId('employee-list').firstElementChild.querySelector('button[data-move="-1"]').disabled,true);
+    assert.equal(byId('employee-list').lastElementChild.querySelector('button[data-move="1"]').disabled,true);
+    move('E003',-1);move('E003',-1);
+    assert.deepEqual(draftOrder(),['E003','E001','E002']);
+    assert.equal(byId('employee-dialog').open,true,'Reorder buttons must not submit the employee form.');
+    click('cancel-employees');
+    assert.deepEqual((await store.read()).data.employees,beforeReorder.data.employees);
+    click('employees-button');
+    assert.deepEqual(draftOrder(),['E001','E002','E003']);
+    move('E003',-1);move('E003',-1);
+    byId('employee-form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await saved();
+    const reordered=await store.read();
+    assert.deepEqual(reordered.data.employees,['E003','E001','E002'].map(id=>beforeReorder.data.employees.find(employee=>employee.id===id)));
+    assert.deepEqual((await localPool.query('SELECT * FROM oodles.shifts ORDER BY employee_id,shift_date')).rows,originalShifts);
+    assert.deepEqual([...byId('entry-body').children].map(row=>row.dataset.employeeId),['E003','E001']);
+    const firstName=reordered.data.employees[0].name;
+    assert.equal(byId('weekly-body').firstElementChild.firstElementChild.textContent,firstName);
+    assert.equal(byId('payroll-body').firstElementChild.firstElementChild.textContent,firstName);
+    assert.equal(byId('payroll-foot').querySelector('[data-grand-total]').textContent,'29');
+    const exportResponse=await fetch(`${apiBase}/oodles/api/payroll.xlsx`,{method:'POST',
+      headers:{Authorization:'replacement-test-token',Origin:uiOrigin,'Content-Type':'application/json'},
+      body:JSON.stringify({month:'2026-12',half:'1',revision:reordered.revision})});
+    assert.equal(exportResponse.status,200);
+    const archive=await backendRequire('jszip').loadAsync(await exportResponse.arrayBuffer());
+    const sheet=await archive.file('xl/worksheets/sheet1.xml').async('string');
+    assert.ok(sheet.includes(firstName));
+    assert.ok(sheet.indexOf(firstName)<sheet.indexOf(reordered.data.employees[1].name),'Excel must follow the saved employee order.');
+    window.close();window=startDOM('replacement-test-token');
+    await waitFor(()=>!byId('app-main').hidden,'reload saved employee order');
+    assert.equal(byId('entry-body').firstElementChild.dataset.employeeId,'E003');
+    click('employees-button');assert.deepEqual(draftOrder(),['E003','E001','E002']);click('cancel-employees');
   } finally {
     window?.close();
     await new Promise(resolve => server.close(resolve));
