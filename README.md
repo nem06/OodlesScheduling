@@ -39,7 +39,7 @@ See [GitHub's Pages publishing-source guide](https://docs.github.com/en/pages/ge
 - Wait for **Saved automatically** before closing the page. Saving updates PostgreSQL in the background and does not download a new HTML file.
 - Shift edits send only changed employee/date entries. Each shift occupies one database row, reused by weekly schedules and payroll. Adding an employee preserves existing shift records. The UI also supports the previous API's full-save format during deployment.
 - Choose the payroll month and **1–15** or **16–month end**, then **Export payroll Excel**. The API creates the supplied layout: Start, End, green daily Hours, blue date headings, employee totals, and daily/grand totals.
-- Use **Download weekly image** for your schedule screenshot. **Download backup** is an optional JSON export.
+- Use **Copy weekly image** to put the current schedule screenshot on your clipboard, then paste it into a message or another app. It uses the same colors, employee order, dates and totals as **Download weekly image**, which remains available for saving a PNG file. If copying is blocked, allow clipboard access or use Download weekly image. **Download backup** is an optional JSON export.
 
 Incomplete shifts can be saved while you enter them. CHECK marks invalid or incomplete shifts, and payroll export waits until you correct them. Connection failures retry while keeping unsaved edits in the open page. Another window's newer save produces a warning before any overwrite; back up the unsaved changes and reload.
 

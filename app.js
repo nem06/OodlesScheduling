@@ -491,7 +491,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
         notify(error.message);
       } finally { button.disabled = false; }
     }
-    function downloadWeeklyImage() {
+    function renderWeeklyCanvas() {
       const dates = weeklyDates();
       const summary = Oodles.summarise(state,dates);
       const widths = [285,...Array(7).fill(145),92];
@@ -499,7 +499,9 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       const width=widths.reduce((sum,value)=>sum+value,0);
       const height=headerHeight*2+summary.rows.length*rowHeight+footerHeight;
       const canvas=document.createElement('canvas'); canvas.width=width*2; canvas.height=height*2;
-      const ctx=canvas.getContext('2d'); ctx.scale(2,2); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,width,height);
+      const ctx=canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not create the weekly image. Please try again.');
+      ctx.scale(2,2); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,width,height);
       function draw(x,y,w,h,text,fill,bold=false,textColor='#111111') {
         ctx.fillStyle=fill; ctx.fillRect(x,y,w,h);
         ctx.strokeStyle='#222222'; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
@@ -525,7 +527,38 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       draw(x,y,widths[0],footerHeight,'TOTAL','#bfe6f2',true); x+=widths[0];
       summary.daily.forEach((day,index)=>{draw(x,y,widths[index+1],footerHeight,day.error?'CHECK':Oodles.hoursLabel(day.minutes),'#bfe6f2',true);x+=widths[index+1];});
       draw(x,y,widths[8],footerHeight,summary.error?'CHECK':Oodles.hoursLabel(summary.minutes),'#bfe6f2',true);
-      canvas.toBlob(blob=>downloadBlob(blob,`Weekly schedule ${state.settings.week}.png`),'image/png');
+      return canvas;
+    }
+    function weeklyImageBlob() {
+      return new Promise((resolve,reject)=>{
+        renderWeeklyCanvas().toBlob(blob=>{
+          if (blob) resolve(blob);
+          else reject(new Error('Could not create the weekly image. Please try again.'));
+        },'image/png');
+      });
+    }
+    async function downloadWeeklyImage() {
+      const monday=state.settings.week;
+      try { downloadBlob(await weeklyImageBlob(),`Weekly schedule ${monday}.png`); }
+      catch { notify('Could not create the weekly image. Please try again.'); }
+    }
+    async function copyWeeklyImage() {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+        notify('Image copying is not available here. Use Download weekly image instead.');
+        return;
+      }
+      const button=byId('copy-weekly-image');
+      button.disabled=true;
+      try {
+        const image=weeklyImageBlob();
+        // A refused clipboard request may finish before it consumes the image promise.
+        image.catch(()=>{});
+        // Start the write during the click; Safari accepts deferred PNG encoding this way.
+        await navigator.clipboard.write([new ClipboardItem({'image/png':image})]);
+        notify('Weekly schedule copied. You can paste it now.');
+      } catch {
+        notify('Could not copy the image. Allow clipboard access and try again, or use Download weekly image.');
+      } finally { button.disabled=false; }
     }
     byId('previous-week').addEventListener('click',()=>selectWeek(Oodles.addDays(state.settings.week,-7)));
     byId('next-week').addEventListener('click',()=>selectWeek(Oodles.addDays(state.settings.week,7)));
@@ -544,6 +577,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     byId('save-button').addEventListener('click',saveApp);
     byId('payroll-xlsx').addEventListener('click',downloadPayrollXlsx);
     byId('weekly-image').addEventListener('click',downloadWeeklyImage);
+    byId('copy-weekly-image').addEventListener('click',copyWeeklyImage);
     byId('print-week').addEventListener('click',()=>window.print());
     window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
     byId('retry-save').addEventListener('click',saveApp);
