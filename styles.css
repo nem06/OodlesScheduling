@@ -63,8 +63,20 @@
     dialog::backdrop { background:#152d4160; }
     dialog h2 { margin-bottom:16px; }
     .employee-list { display:grid; gap:8px; max-height:42vh; overflow:auto; margin-bottom:16px; }
-    .employee-edit { display:grid; grid-template-columns:1fr 45px; gap:10px; }
+    .employee-edit { display:grid; grid-template-columns:minmax(0,1fr) 45px 105px; gap:10px; align-items:center; }
     .employee-edit input[type=color] { width:45px; padding:3px; }
+    .employee-enabled { display:flex; align-items:center; gap:7px; font-size:14px; cursor:pointer; }
+    .employee-enabled input { min-height:0; width:17px; height:17px; margin:0; accent-color:#214f71; }
+    .disabled-badge { display:block; font-size:11px; margin-top:4px; font-weight:normal; }
+    #entry-table select:disabled { background-color:#edf1f4; color:#7b8994; cursor:default; }
+    .dialog-help { color:var(--muted); font-size:14px; line-height:1.5; }
+    .hours-effective { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; font-size:14px; font-weight:bold; }
+    .hours-table { table-layout:auto; margin:12px 0; }
+    .hours-table th,.hours-table td { padding:3px 5px; }
+    .hours-table select { width:100%; min-height:28px; padding:3px 23px 3px 8px; }
+    .next-day { display:block; font-size:12px; color:var(--muted); margin-top:4px; }
+    #hours-dialog .dialog-help { margin:10px 0; line-height:1.4; }
+    #hours-dialog .dialog-footer { font-size:12px; color:var(--muted); flex-wrap:wrap; }
     .dialog-footer { display:flex; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid #dce5ed; padding-top:16px; }
     .dialog-error { font-size:14px; color:#a21d22; margin:10px 0; }
     #toast { position:fixed; bottom:23px; left:50%; transform:translateX(-50%); padding:12px 18px; background:#173b56; color:white; border-radius:6px; font-size:14px; max-width:min(620px,90vw); box-shadow:0 5px 20px #10253625; z-index:10; }

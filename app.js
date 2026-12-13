@@ -42,6 +42,7 @@ function showLogin(message = '') {
   document.getElementById('startup-message').hidden = true;
   document.getElementById('app-main').hidden = true;
   document.getElementById('employees-button').disabled = true;
+  document.getElementById('hours-button').disabled = true;
   document.getElementById('save-button').disabled = true;
   document.getElementById('sign-out').hidden = true;
   document.getElementById('change-server').disabled = appStarted;
@@ -112,6 +113,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     let state = initial.data;
     let serverRevision = initial.revision;
     const supportsShiftSaves = initial.storageModel === 'relational';
+    const supportsManagement = Array.isArray(state.businessHours);
     let changeVersion = 0;
     let savedVersion = 0;
     let fullSaveVersion = 0;
@@ -123,6 +125,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     let saveConflict = false;
     let dirty = false;
     let employeeDraft = [];
+    let hoursDraft = [];
     let toastTimer;
     const byId = id => document.getElementById(id);
     function element(tag, text, className) {
@@ -318,9 +321,13 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
         row.querySelector(`select[data-day="${day}"][data-part="end"]`).value = '';
       }
       markDirty({employeeId,date:Oodles.addDays(state.settings.week,day),...shifts[day]});
+      if (state.employees.find(employee=>employee.id===employeeId)?.active === false) {
+        row.querySelectorAll(`select[data-day="${day}"]`).forEach(select=>{select.disabled = !shifts[day].start && !shifts[day].end;});
+      }
       updateEntrySummary();
       renderWeekly();
       renderPayroll();
+      if (state.employees.find(employee=>employee.id===employeeId)?.active === false && !shifts.some(shift=>shift.start || shift.end)) renderEntry();
     }
     function renderEntry() {
       const dates = weeklyDates();
@@ -337,9 +344,10 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       });
       const total = cell(headers,'th','Hours','total-head'); total.rowSpan=2;
       byId('entry-head').replaceChildren(headers,fields);
-      const rows = state.employees.map(employee=>{
+      const rows = Oodles.visibleEmployees(state,dates).map(employee=>{
         const row = element('tr'); row.dataset.employeeId = employee.id;
-        coloredCell(row,employee.name,employee,'name-cell');
+        const nameCell = coloredCell(row,employee.name,employee,'name-cell');
+        if (employee.active === false) nameCell.append(element('span','Disabled','disabled-badge'));
         dates.forEach((date,day)=>{
           const shift = Oodles.shiftAt(state,date,employee.id);
           for (const part of ['start','end']) {
@@ -348,10 +356,11 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
             select.dataset.day = day; select.dataset.part = part;
             select.setAttribute('aria-label',`${employee.name}, ${Oodles.DAY_NAMES[day]}, ${part}`);
             const blank = element('option','—'); blank.value=''; select.append(blank);
-            const options = Oodles.timeChoices(date,part==='end');
+            const options = Oodles.timeChoices(date,part==='end',state.businessHours);
             if (shift[part] && !options.includes(shift[part])) options.push(shift[part]);
             for (const value of options) { const option=element('option',value); option.value=value; select.append(option); }
             select.value = shift[part] || '';
+            select.disabled = employee.active === false && !shift.start && !shift.end;
             select.addEventListener('change',()=>changeShift(employee.id,day,part,select.value,row));
             td.append(select);
           }
@@ -373,7 +382,12 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       const hasShifts = week=>Object.values(week).some(days=>days.some(shift=>shift.start||shift.end));
       if (!hasShifts(previous)) { notify('The previous week has no shifts to copy.'); return; }
       if (hasShifts(state.weeks[state.settings.week]||{}) && !window.confirm('Replace this week’s shifts with the previous week?')) return;
-      state.weeks[state.settings.week] = JSON.parse(JSON.stringify(previous));
+      const current = state.weeks[state.settings.week] || {};
+      const enabled = new Set(state.employees.filter(employee=>employee.active !== false).map(employee=>employee.id));
+      state.weeks[state.settings.week] = JSON.parse(JSON.stringify({
+        ...Object.fromEntries(Object.entries(current).filter(([id])=>!enabled.has(id))),
+        ...Object.fromEntries(Object.entries(previous).filter(([id])=>enabled.has(id)))
+      }));
       markDirty(); renderAll(); notify('Previous week copied. Edit the shifts above.');
     }
     function renderEmployees() {
@@ -385,7 +399,14 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
         const color = element('input'); color.type='color'; color.value=employee.color;
         color.setAttribute('aria-label',`Employee ${index+1} row color`);
         color.addEventListener('input',()=>{employee.color=color.value;});
-        row.append(name,color); return row;
+        const enabled = element('label',undefined,'employee-enabled');
+        const checkbox = element('input'); checkbox.type='checkbox'; checkbox.checked=employee.active !== false;
+        checkbox.dataset.employeeId=employee.id;
+        checkbox.setAttribute('aria-label',`Employee ${index+1} enabled`);
+        checkbox.disabled = !supportsManagement;
+        checkbox.addEventListener('change',()=>{employee.active=checkbox.checked;});
+        enabled.append(checkbox,document.createTextNode('Enabled'));
+        row.append(name,color,enabled); return row;
       }));
     }
     function openEmployees() {
@@ -396,7 +417,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     function addEmployee() {
       let number = Math.max(0,...employeeDraft.map(employee=>Number(employee.id.replace(/^E/,''))||0))+1;
       while (employeeDraft.some(employee=>employee.id===`E${String(number).padStart(3,'0')}`)) number++;
-      employeeDraft.push({id:`E${String(number).padStart(3,'0')}`,name:'',color:'#ffffff'});
+      employeeDraft.push({id:`E${String(number).padStart(3,'0')}`,name:'',color:'#ffffff',active:true});
       renderEmployees();
       byId('employee-list').lastElementChild.querySelector('input').focus();
     }
@@ -408,6 +429,49 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       }
       state.employees = employeeDraft.map(employee=>({...employee,name:employee.name.trim()}));
       byId('employee-dialog').close(); markDirty(); renderAll();
+    }
+    function renderHoursDraft() {
+      byId('hours-list').replaceChildren(...hoursDraft.map((hours,day)=>{
+        const row = element('tr'); cell(row,'th',Oodles.DAY_NAMES[day]);
+        const nextDay = element('span','Next day','next-day');
+        const updateNextDay = ()=>{nextDay.hidden=hours.close > hours.open;};
+        for (const part of ['open','close']) {
+          const td = cell(row,'td');
+          const select = element('select'); select.dataset.day=day; select.dataset.part=part;
+          select.setAttribute('aria-label',`${Oodles.DAY_NAMES[day]} ${part==='open'?'opening':'CLOSE'} time`);
+          const choices = Array.from({length:96},(_,index)=>`${String(Math.floor(index/4)).padStart(2,'0')}:${String(index%4*15).padStart(2,'0')}`);
+          if (!choices.includes(hours[part])) choices.push(hours[part]);
+          for (const value of choices.sort()) {const option=element('option',value);option.value=value;select.append(option);}
+          select.value=hours[part];
+          select.addEventListener('change',()=>{hours[part]=select.value;updateNextDay();});
+          td.append(select);
+          if (part==='close') td.append(nextDay);
+        }
+        updateNextDay(); return row;
+      }));
+    }
+    function loadHoursDraft() {
+      const monday=Oodles.mondayOf(byId('hours-effective').value || state.settings.week);
+      byId('hours-effective').value=monday;
+      hoursDraft=Array.from({length:7},(_,day)=>({...Oodles.hoursFor(Oodles.addDays(monday,day),state.businessHours)}));
+      renderHoursDraft();
+    }
+    function openHours() {
+      byId('hours-effective').value=state.settings.week;
+      byId('hours-error').textContent='';
+      loadHoursDraft(); byId('hours-dialog').showModal();
+    }
+    function applyHours(event) {
+      event.preventDefault();
+      const effectiveFrom=byId('hours-effective').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) || effectiveFrom<'1900-01-01' || Oodles.dayIndex(effectiveFrom)!==0 ||
+          hoursDraft.some(day=>![day.open,day.close].every(time=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
+        byId('hours-error').textContent='Choose a Monday and a valid opening and CLOSE time for every day.';return;
+      }
+      state.businessHours=[...(state.businessHours || Oodles.defaultBusinessHours()).filter(rule=>rule.effectiveFrom!==effectiveFrom),
+        {effectiveFrom,days:hoursDraft.map(day=>({...day}))}].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
+      byId('hours-dialog').close();markDirty();renderAll();
+      notify(`Opening hours updated from ${Oodles.shortDate(effectiveFrom)}.`);
     }
     function downloadBlob(blob, filename) {
       const url = URL.createObjectURL(blob);
@@ -487,6 +551,10 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     byId('payroll-month').addEventListener('change',event=>{if(event.target.value){state.settings.month=event.target.value;markDirty();renderPayroll();}else event.target.value=state.settings.month;});
     byId('payroll-half').addEventListener('change',event=>{state.settings.half=event.target.value;markDirty();renderPayroll();});
     byId('employees-button').addEventListener('click',openEmployees);
+    byId('hours-button').addEventListener('click',openHours);
+    byId('hours-effective').addEventListener('change',loadHoursDraft);
+    byId('hours-form').addEventListener('submit',applyHours);
+    byId('cancel-hours').addEventListener('click',()=>byId('hours-dialog').close());
     byId('add-employee').addEventListener('click',addEmployee);
     byId('cancel-employees').addEventListener('click',()=>byId('employee-dialog').close());
     byId('employee-form').addEventListener('submit',applyEmployees);
@@ -504,6 +572,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     });
     document.addEventListener('visibilitychange',()=>{if(document.hidden && dirty)saveApp();});
     byId('employees-button').disabled = false;
+    byId('hours-button').disabled = !supportsManagement;
     byId('save-button').disabled = false;
     byId('startup-message').hidden = true;
     byId('app-main').hidden = false;
@@ -513,6 +582,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       byId('login-panel').hidden = true;
       byId('app-main').hidden = false;
       byId('employees-button').disabled = false;
+      byId('hours-button').disabled = !supportsManagement;
       byId('save-button').disabled = false;
       byId('sign-out').hidden = false;
       if (dirty) await saveApp();
@@ -541,7 +611,11 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'This backup could not be opened.');
         if (!confirm(`Import ${result.data.employees.length} employees and their schedules?${state.employees.length ? ' This replaces the saved scheduling data.' : ''}`)) return;
-        state = result.data;
+        const imported=result.data;
+        imported.businessHours ||= JSON.parse(JSON.stringify(state.businessHours || Oodles.defaultBusinessHours()));
+        imported.employees=imported.employees.map(employee=>({...employee,
+          active:employee.active ?? state.employees.find(existing=>existing.id===employee.id)?.active ?? true}));
+        state = imported;
         markDirty(); renderAll();
         if (await saveApp()) notify('Scheduling data imported and saved.');
       } catch (error) { notify(error instanceof SyntaxError ? 'Choose an Oodles JSON backup or a saved scheduling HTML file.' : error.message); }

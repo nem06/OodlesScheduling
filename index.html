@@ -12,6 +12,7 @@
     <div class="header-actions">
       <span id="save-state" role="status">Opening saved schedule…</span>
       <button id="employees-button" type="button" disabled>Employees</button>
+      <button id="hours-button" type="button" disabled>Opening hours</button>
       <button id="sign-out" type="button" hidden>Sign out</button>
       <button id="save-button" class="primary" type="button" disabled>Save now</button>
     </div>
@@ -85,6 +86,7 @@
   </main>
   <dialog id="employee-dialog" aria-labelledby="employees-title">
     <h2 id="employees-title">Employees</h2>
+    <p class="dialog-help">Turn Enabled off to hide an employee from weeks with no shifts. Their existing shifts and payroll history are kept. You can enable them again here.</p>
     <form id="employee-form">
       <div id="employee-list" class="employee-list"></div>
       <p id="employee-error" class="dialog-error" role="alert"></p>
@@ -92,6 +94,17 @@
         <button id="add-employee" type="button">Add employee</button>
         <div class="actions"><button id="cancel-employees" type="button">Cancel</button><button type="submit" class="primary">Apply changes</button></div>
       </div>
+    </form>
+  </dialog>
+  <dialog id="hours-dialog" aria-labelledby="hours-title">
+    <h2 id="hours-title">Opening and CLOSE hours</h2>
+    <p class="dialog-help">Hours apply from the selected Monday until the next saved hours change. Earlier weeks keep their hours. A CLOSE time at or before opening means the following day.</p>
+    <form id="hours-form">
+      <label class="hours-effective">Apply from Monday <input id="hours-effective" type="date" min="1900-01-01" required></label>
+      <table class="hours-table" aria-label="Weekday opening and closing hours"><thead><tr><th>Day</th><th>Opening</th><th>CLOSE</th></tr></thead><tbody id="hours-list"></tbody></table>
+      <p class="dialog-help">Existing shifts outside the new hours will show CHECK until you correct them.</p>
+      <p id="hours-error" class="dialog-error" role="alert"></p>
+      <div class="dialog-footer"><span>Times use the 24-hour clock.</span><div class="actions"><button id="cancel-hours" type="button">Cancel</button><button type="submit" class="primary">Apply hours</button></div></div>
     </form>
   </dialog>
   <div id="toast" role="status" hidden></div>
