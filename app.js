@@ -4,6 +4,9 @@ let accessToken = '';
 let appStarted = false;
 let resumeAfterLogin;
 const tokenKey = () => `oodles-access-token:${serverBase}`;
+// Keep only an empty template so an expired session can recreate the login form.
+const loginFormTemplate = document.getElementById('login-form').cloneNode(true);
+loginFormTemplate.reset();
 function normaliseServer(value) {
   const url = new URL(value);
   const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
@@ -16,6 +19,10 @@ function useServer(value) {
   accessToken = sessionStorage.getItem(tokenKey()) || '';
 }
 function showLogin(message = '') {
+  if (!document.getElementById('login-form')) {
+    document.getElementById('login-panel').append(loginFormTemplate.cloneNode(true));
+  }
+  if (location.hash === '#schedule') history.replaceState(history.state,'',location.pathname + location.search);
   document.getElementById('header-actions').hidden = true;
   document.getElementById('login-panel').hidden = false;
   document.getElementById('login-error').textContent = message;
@@ -26,6 +33,12 @@ function showLogin(message = '') {
   document.getElementById('save-button').disabled = true;
   document.getElementById('sign-out').hidden = true;
   document.getElementById('save-state').textContent = appStarted ? 'Sign in to save changes' : 'Sign in to load shifts';
+}
+function completeLogin() {
+  // Password managers need a completed submission, not a cleared form still in the DOM.
+  document.getElementById('login-form')?.remove();
+  document.getElementById('login-panel').hidden = true;
+  if (location.hash !== '#schedule') history.replaceState(history.state,'',location.pathname + location.search + '#schedule');
 }
 async function apiFetch(endpoint, options = {}) {
   const { anonymous = false, ...requestOptions } = options;
@@ -45,7 +58,8 @@ async function openApp() {
   catch (error) { showLogin(error instanceof TypeError || error.name === 'AbortError'
     ? 'Could not open your schedules. Please try again.' : error.message || 'Could not open your schedules. Please try again.'); }
 }
-document.getElementById('login-form').addEventListener('submit',async event=>{
+document.addEventListener('submit',async event=>{
+  if (event.target.id !== 'login-form') return;
   event.preventDefault();
   const button = document.getElementById('login-button');
   const password = document.getElementById('login-password');
@@ -62,10 +76,9 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     if (typeof token !== 'string' || !token) throw new Error('Could not sign in. Please try again.');
     accessToken = token;
     sessionStorage.setItem(tokenKey(),token);
-    password.value = '';
     if (appStarted) await resumeAfterLogin(); else await openApp();
-  } catch (error) { document.getElementById('login-error').textContent = error instanceof TypeError || error.name === 'AbortError'
-    ? 'Could not sign in. Please try again.' : error.message || 'Could not sign in. Please try again.'; }
+  } catch (error) { showLogin(error instanceof TypeError || error.name === 'AbortError'
+    ? 'Could not sign in. Please try again.' : error.message || 'Could not sign in. Please try again.'); }
   finally { button.disabled = false; }
 });
 
@@ -596,7 +609,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     byId('login-panel').hidden = true;
     byId('sign-out').hidden = false;
     resumeAfterLogin = async () => {
-      byId('login-panel').hidden = true;
+      completeLogin();
       byId('app-main').hidden = false;
       byId('employees-button').disabled = false;
       byId('hours-button').disabled = !supportsManagement;
@@ -642,6 +655,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     markSaved('All changes saved');
     renderAll();
     byId('header-actions').hidden = false;
+    completeLogin();
     }
 
 

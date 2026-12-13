@@ -43,7 +43,7 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
   const scripts = await Promise.all(['core.js', 'app.js'].map(file => fs.readFile(path.join(__dirname, '..', file), 'utf8')));
   let window, releaseWrite, holdWrite = false;
   const writes = [];
-  function startDOM(token) {
+  function startDOM(token, autofilled = false) {
     const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
     const win = dom.window;
     win.AbortController = AbortController;
@@ -52,6 +52,10 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     win.HTMLDialogElement.prototype.close = function () { this.open = false; };
     if (token) win.sessionStorage.setItem(`oodles-access-token:${apiBase}`, token);
     win.OODLES_CONFIG = {serverUrl:apiBase};
+    if (autofilled) {
+      win.document.getElementById('login-username').value = 'test-owner';
+      win.document.getElementById('login-password').value = 'test-password';
+    }
     win.fetch = async (resource, options = {}) => {
       if (['PUT','PATCH'].includes(options.method)) {
         writes.push(JSON.parse(options.body));
@@ -68,14 +72,37 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
   const edit = (node, value) => { assert.ok(node); node.value = value; node.dispatchEvent(new window.Event('change', { bubbles: true })); };
   const shift = (id, day, part) => window.document.querySelector(`tr[data-employee-id="${id}"] select[data-day="${day}"][data-part="${part}"]`);
   async function login() {
+    const form = byId('login-form');
     byId('login-username').value = 'test-owner'; byId('login-password').value = 'test-password';
-    byId('login-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(form.method, 'post', 'A native submission must never put credentials in the URL.');
+    assert.equal(form.elements.namedItem('username').autocomplete, 'username');
+    assert.equal(form.elements.namedItem('password').autocomplete, 'current-password');
+    const remove = form.remove.bind(form);
+    form.remove = () => {
+      assert.equal(form.elements.namedItem('password').value, 'test-password', 'Keep the submitted password until the form is removed.');
+      remove();
+    };
+    // Autofill can populate field values without firing input/change events.
+    form.requestSubmit();
     await waitFor(() => !byId('app-main').hidden, 'sign in');
+    assert.equal(form.isConnected, false, 'A completed asynchronous login must remove its form.');
+    assert.equal(byId('login-form'), null);
+    assert.equal(window.location.hash, '#schedule');
+    assert.equal(window.location.search, '');
+    assert.ok(!Object.values(window.localStorage).concat(Object.values(window.sessionStorage)).some(value => value.includes('test-password')));
   }
   async function saved() { await waitFor(() => /saved/i.test(byId('save-state').textContent) && !/not saved/i.test(byId('save-state').textContent), 'background save'); }
   try {
-    window = startDOM();
+    window = startDOM(undefined, true);
     assert.equal(byId('login-panel').hidden, false);
+    const failedForm = byId('login-form');
+    byId('login-password').value = 'incorrect-password';
+    failedForm.requestSubmit();
+    await waitFor(() => /Invalid/.test(byId('login-error').textContent), 'incorrect password');
+    assert.equal(byId('login-form'), failedForm, 'An unsuccessful login keeps the form available for correction.');
+    assert.equal(byId('login-password').value, 'incorrect-password');
+    assert.equal(window.location.hash, '');
+    assert.equal(byId('header-actions').hidden, true);
     await login();
     assert.equal(byId('entry-body').children.length, 2);
     assert.equal(byId('payroll-foot').querySelector('[data-grand-total]').textContent, '22');
@@ -122,12 +149,16 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     window.close();
     window = startDOM('test-token');
     await waitFor(() => !byId('app-main').hidden, 'reload saved shifts');
+    assert.equal(byId('login-form'), null, 'An authenticated reload does not leave password fields in the page.');
     assert.equal(byId('week-input').value, '2026-12-14');
     assert.equal(shift('E003', 0, 'end').value, '17:00');
     assert.equal(byId('entry-body').children.length, 3);
     await db.query('UPDATE LoginDetails SET accesstoken = $1', ['replacement-test-token']);
     edit(shift('E003', 0, 'end'), '18:00');
     await waitFor(() => !byId('login-panel').hidden, 'expired session sign in');
+    assert.equal(byId('login-username').value, '', 'Recreated forms must not retain an earlier autofilled username.');
+    assert.equal(byId('login-password').value, '', 'Recreated forms must not retain an earlier password.');
+    assert.equal(window.location.hash, '');
     assert.equal((await store.read()).data.weeks['2026-12-14'].E003[0].end, '17:00');
     await login(); await saved();
     assert.equal((await store.read()).data.weeks['2026-12-14'].E003[0].end, '18:00');

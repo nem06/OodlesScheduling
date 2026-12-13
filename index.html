@@ -20,9 +20,9 @@
   <section id="login-panel" class="panel login-panel" aria-labelledby="login-title" hidden>
     <h2 id="login-title">Sign in to Oodles</h2>
     <p>Sign in to view and manage your schedules.</p>
-    <form id="login-form">
-      <label>Username <input id="login-username" autocomplete="username" required></label>
-      <label>Password <input id="login-password" type="password" autocomplete="current-password" required></label>
+    <form id="login-form" name="login" action="./" method="post" autocomplete="on">
+      <label for="login-username">Username <input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label for="login-password">Password <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
       <p id="login-error" role="alert"></p>
       <button id="login-button" class="primary" type="submit">Sign in</button>
     </form>
@@ -99,6 +99,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js" defer></script>
-  <script src="./app.js?v=weekly-clipboard" defer></script>
+  <script src="./app.js?v=safari-password-autofill" defer></script>
 </body>
 </html>

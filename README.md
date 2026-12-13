@@ -12,6 +12,8 @@ This is a separate static UI project. It connects to the existing `stock-node-se
 
 `config.js` uses your existing API address, `https://stock-node-server.onrender.com`. Connection settings belong in this deployment file; the page opens directly to sign-in without a server picker or address display. Previously remembered browser overrides are ignored. Sign-in tokens are kept for the current browser session and are scoped to the configured API. The UI never connects directly to PostgreSQL.
 
+The sign-in form supports browser password managers with named username/password fields and standard autocomplete hints. A successful sign-in removes the submitted form and changes the URL to `#schedule`; an expired session restores an empty login form while keeping unsaved schedule edits. The app does not store passwords. In Safari, enable **Settings → AutoFill → User names and passwords** and save the login for `https://nem06.github.io/OodlesScheduling/` (the UI website). Safari controls whether it offers to save or fill a password.
+
 The original private import is outside this UI repo, at `../stock-node-server/oodles-private/Oodles Scheduling Data.json`. It has already been imported into the live database. Keep it private; importing again replaces current scheduling data.
 
 ## Run locally
