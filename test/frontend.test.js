@@ -51,7 +51,7 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     win.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     win.HTMLDialogElement.prototype.close = function () { this.open = false; };
     if (token) win.sessionStorage.setItem(`oodles-access-token:${apiBase}`, token);
-    win.OODLES_CONFIG = {serverUrl:token ? apiBase : ''};
+    win.OODLES_CONFIG = {serverUrl:apiBase};
     win.fetch = async (resource, options = {}) => {
       if (['PUT','PATCH'].includes(options.method)) {
         writes.push(JSON.parse(options.body));
@@ -75,11 +75,7 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
   async function saved() { await waitFor(() => /saved/i.test(byId('save-state').textContent) && !/not saved/i.test(byId('save-state').textContent), 'background save'); }
   try {
     window = startDOM();
-    assert.equal(byId('connection-panel').hidden, false);
-    byId('server-url').value = apiBase;
-    byId('connection-form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
-    await waitFor(()=>!byId('login-panel').hidden,'connect the separate UI to the API');
-    assert.equal(window.localStorage.getItem('oodles-server-url'),apiBase);
+    assert.equal(byId('login-panel').hidden, false);
     await login();
     assert.equal(byId('entry-body').children.length, 2);
     assert.equal(byId('payroll-foot').querySelector('[data-grand-total]').textContent, '22');
@@ -215,27 +211,33 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
   }
 });
 
-test('the UI refuses insecure remote addresses and keeps tokens scoped to their API', async () => {
+test('automatic connection ignores old browser overrides and keeps tokens scoped to the configured API', async () => {
   const html = await fs.readFile(path.join(__dirname,'../index.html'),'utf8');
   const scripts = (await Promise.all(['core.js','app.js'].map(file=>fs.readFile(path.join(__dirname,'..',file),'utf8')))).join('\n');
   const rejected = new JSDOM(html,{url:'https://ui.example.test/',runScripts:'outside-only'}).window;
   rejected.OODLES_CONFIG = {serverUrl:'http://remote.example.test'};
   rejected.fetch = () => { assert.fail('An insecure remote server must not receive a request.'); };
   rejected.eval(scripts);
-  assert.match(rejected.document.getElementById('connection-error').textContent,/HTTPS/);
-  assert.equal(rejected.document.getElementById('login-panel').hidden,true);
+  assert.match(rejected.document.getElementById('login-error').textContent,/temporarily unavailable/);
+  assert.equal(rejected.document.getElementById('login-button').disabled,true);
   rejected.close();
 
   const scoped = new JSDOM(html,{url:'https://ui.example.test/',runScripts:'outside-only'}).window;
   scoped.AbortController = AbortController;
   scoped.OODLES_CONFIG = {serverUrl:'https://new-api.example.test'};
+  scoped.localStorage.setItem('oodles-server-url','https://old-api.example.test');
   scoped.sessionStorage.setItem('oodles-access-token:https://old-api.example.test','old-secret-token');
   const calls = [];
-  scoped.fetch = async (url,options={})=>{calls.push({url,options});return {ok:true,json:async()=>({app:'oodles-scheduler'})};};
+  scoped.fetch = async (url,options={})=>{calls.push({url,options});return {ok:false,status:401,json:async()=>({error:'Invalid credentials'})};};
   scoped.eval(scripts);
   await waitFor(()=>!scoped.document.getElementById('login-panel').hidden,'new server sign in');
+  assert.equal(calls.length,0);
+  scoped.document.getElementById('login-username').value='test-owner';
+  scoped.document.getElementById('login-password').value='test-password';
+  scoped.document.getElementById('login-form').dispatchEvent(new scoped.Event('submit',{bubbles:true,cancelable:true}));
+  await waitFor(()=>scoped.document.getElementById('login-error').textContent==='Invalid credentials','sign in through the configured API');
   assert.equal(calls.length,1);
-  assert.equal(calls[0].url,'https://new-api.example.test/oodles/api/health');
+  assert.equal(calls[0].url,'https://new-api.example.test/oodles/api/login');
   assert.equal(calls[0].options.headers?.Authorization,undefined);
   assert.equal(scoped.sessionStorage.getItem('oodles-access-token:https://old-api.example.test'),'old-secret-token');
   scoped.close();

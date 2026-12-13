@@ -17,26 +17,14 @@
       <button id="save-button" class="primary" type="button" disabled>Save now</button>
     </div>
   </header>
-  <section id="connection-panel" class="panel login-panel" aria-labelledby="connection-title" hidden>
-    <h2 id="connection-title">Connect your server</h2>
-    <p>Enter the address of your existing Node.js API server. Your schedules save to its PostgreSQL database.</p>
-    <form id="connection-form">
-      <label>API server address <input id="server-url" type="url" placeholder="https://your-server.example.com" required></label>
-      <p id="connection-origin"></p>
-      <p id="connection-error" class="dialog-error" role="alert"></p>
-      <button id="connect-button" class="primary" type="submit">Connect</button>
-    </form>
-  </section>
   <section id="login-panel" class="panel login-panel" aria-labelledby="login-title" hidden>
     <h2 id="login-title">Sign in to Oodles</h2>
-    <p>Use your existing server username and password to open your schedules.</p>
-    <p id="server-label"></p>
+    <p>Sign in to view and manage your schedules.</p>
     <form id="login-form">
       <label>Username <input id="login-username" autocomplete="username" required></label>
       <label>Password <input id="login-password" type="password" autocomplete="current-password" required></label>
       <p id="login-error" role="alert"></p>
       <button id="login-button" class="primary" type="submit">Sign in</button>
-      <button id="change-server" type="button">Change server</button>
     </form>
   </section>
   <p id="startup-message" class="panel" role="status">Opening saved schedule…</p>
@@ -110,6 +98,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=automatic-connection" defer></script>
 </body>
 </html>

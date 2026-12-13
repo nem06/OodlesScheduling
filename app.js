@@ -14,29 +14,8 @@ function normaliseServer(value) {
 function useServer(value) {
   serverBase = normaliseServer(value);
   accessToken = sessionStorage.getItem(tokenKey()) || '';
-  document.getElementById('server-label').textContent = `Server: ${serverBase}`;
-}
-async function checkServer(candidate) {
-  const controller = new AbortController();
-  const timer = setTimeout(()=>controller.abort(),15000);
-  let response;
-  try { response = await fetch(`${candidate}/oodles/api/health`,{cache:'no-store',signal:controller.signal}); }
-  finally { clearTimeout(timer); }
-  let info;
-  try { info = await response.json(); } catch { info = {}; }
-  if (!response.ok || info.app !== 'oodles-scheduler') throw new Error('The scheduler API is not ready at this address. Deploy the updated Node server first.');
-}
-function showConnection(message = '') {
-  document.getElementById('connection-panel').hidden = false;
-  document.getElementById('login-panel').hidden = true;
-  document.getElementById('startup-message').hidden = true;
-  document.getElementById('connection-error').textContent = message;
-  document.getElementById('server-url').value = serverBase;
-  document.getElementById('connection-origin').textContent = `Allow this UI origin on your API server: ${location.origin}`;
-  document.getElementById('save-state').textContent = 'Connect to load shifts';
 }
 function showLogin(message = '') {
-  document.getElementById('connection-panel').hidden = true;
   document.getElementById('login-panel').hidden = false;
   document.getElementById('login-error').textContent = message;
   document.getElementById('startup-message').hidden = true;
@@ -45,7 +24,6 @@ function showLogin(message = '') {
   document.getElementById('hours-button').disabled = true;
   document.getElementById('save-button').disabled = true;
   document.getElementById('sign-out').hidden = true;
-  document.getElementById('change-server').disabled = appStarted;
   document.getElementById('save-state').textContent = appStarted ? 'Sign in to save changes' : 'Sign in to load shifts';
 }
 async function apiFetch(endpoint, options = {}) {
@@ -63,26 +41,9 @@ async function apiFetch(endpoint, options = {}) {
 }
 async function openApp() {
   try { await startApp(); appStarted = true; }
-  catch (error) { showLogin(error.message || 'Could not open the scheduler.'); }
+  catch (error) { showLogin(error instanceof TypeError || error.name === 'AbortError'
+    ? 'Could not open your schedules. Please try again.' : error.message || 'Could not open your schedules. Please try again.'); }
 }
-document.getElementById('change-server').addEventListener('click',()=>{if(!appStarted)showConnection();});
-document.getElementById('connection-form').addEventListener('submit',async event=>{
-  event.preventDefault();
-  if (appStarted) return;
-  const button = document.getElementById('connect-button');
-  button.disabled = true;
-  try {
-    const candidate = normaliseServer(document.getElementById('server-url').value.trim());
-    await checkServer(candidate);
-    useServer(candidate);
-    localStorage.setItem('oodles-server-url',serverBase);
-    if (accessToken) await openApp(); else showLogin();
-  } catch (error) {
-    document.getElementById('connection-error').textContent = error instanceof TypeError || error.name === 'AbortError'
-      ? `Could not connect. Check the server address and set OODLES_UI_ORIGINS to ${location.origin} on that server.`
-      : error.message;
-  } finally { button.disabled = false; }
-});
 document.getElementById('login-form').addEventListener('submit',async event=>{
   event.preventDefault();
   const button = document.getElementById('login-button');
@@ -97,12 +58,13 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Sign-in failed.');
     const token = result.accesstoken || result.AccessToken || result.accessToken;
-    if (typeof token !== 'string' || !token) throw new Error('The server did not return an access token.');
+    if (typeof token !== 'string' || !token) throw new Error('Could not sign in. Please try again.');
     accessToken = token;
     sessionStorage.setItem(tokenKey(),token);
     password.value = '';
     if (appStarted) await resumeAfterLogin(); else await openApp();
-  } catch (error) { document.getElementById('login-error').textContent = error.message || 'Could not reach the server.'; }
+  } catch (error) { document.getElementById('login-error').textContent = error instanceof TypeError || error.name === 'AbortError'
+    ? 'Could not sign in. Please try again.' : error.message || 'Could not sign in. Please try again.'; }
   finally { button.disabled = false; }
 });
 
@@ -225,7 +187,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
           if (changeVersion === attempt.version) markSaved('Saved automatically');
           return true;
         } catch (error) {
-          showSaveError('Could not reach the server. Keep this window open. Saving will retry automatically.',false);
+          showSaveError('Could not save your changes. Keep this window open. Saving will retry automatically.',false);
           retryTimer = setTimeout(saveApp,3000);
           return false;
         } finally {
@@ -625,14 +587,13 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     }
 
 
-async function boot() { try {
-  const configuredServer = localStorage.getItem('oodles-server-url') || window.OODLES_CONFIG?.serverUrl;
-  if (configuredServer) {
-    useServer(configuredServer);
-    await checkServer(serverBase);
+async function boot() {
+  try {
+    useServer(window.OODLES_CONFIG?.serverUrl);
     if (accessToken) await openApp(); else showLogin();
-  } else showConnection();
-} catch (error) { showConnection(error instanceof TypeError || error.name === 'AbortError'
-  ? `Could not connect. Set OODLES_UI_ORIGINS to ${location.origin} on your API server and check its address.`
-  : error.message); } }
+  } catch {
+    showLogin('Oodles is temporarily unavailable. Please try again later.');
+    document.getElementById('login-button').disabled = true;
+  }
+}
 boot();

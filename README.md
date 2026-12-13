@@ -7,10 +7,10 @@ This is a separate static UI project. It connects to the existing `stock-node-se
 1. Deploy the tested `stock-node-server` main branch to your existing API host. Keep its current `DATABASE_URL`.
 2. The API allows `https://nem06.github.io`, `http://127.0.0.1:5173`, and `http://localhost:5173` by default. Set `OODLES_UI_ORIGINS` only to override these with a comma-separated list of UI origins, without repository paths.
 3. The first signed-in request migrates existing schedules into employee and dated-shift tables, retaining the previous JSON as a protected backup. `npm run migrate:oodles` can also run this explicitly. Existing stock data is preserved.
-4. Open this UI and enter the API server's HTTPS address. It checks the scheduling API before asking you to sign in. Use your existing server username and password.
+4. Open this UI and sign in with your existing username and password. It connects automatically to the configured API.
 5. Existing schedules load from PostgreSQL. For a new installation only, import your saved Oodles JSON or HTML once. Future changes save automatically through the API.
 
-`config.js` already uses your existing dashboard's API address, `https://stock-node-server.onrender.com`. The UI checks that address before opening sign-in. You can change it through the connection screen; your selection is remembered on that browser. Sign-in tokens are kept for the current browser session and are scoped to the selected server. The UI never connects directly to PostgreSQL.
+`config.js` uses your existing API address, `https://stock-node-server.onrender.com`. Connection settings belong in this deployment file; the page opens directly to sign-in without a server picker or address display. Previously remembered browser overrides are ignored. Sign-in tokens are kept for the current browser session and are scoped to the configured API. The UI never connects directly to PostgreSQL.
 
 The original private import is outside this UI repo, at `../stock-node-server/oodles-private/Oodles Scheduling Data.json`. It has already been imported into the live database. Keep it private; importing again replaces current scheduling data.
 
