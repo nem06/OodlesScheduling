@@ -9,7 +9,7 @@
 <body>
   <header class="app-header">
     <h1>Oodles scheduling</h1>
-    <div class="header-actions">
+    <div id="header-actions" class="header-actions" hidden>
       <span id="save-state" role="status">Opening saved schedule…</span>
       <button id="employees-button" type="button" disabled>Employees</button>
       <button id="hours-button" type="button" disabled>Opening hours</button>
@@ -98,6 +98,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js" defer></script>
-  <script src="./app.js?v=automatic-connection" defer></script>
+  <script src="./app.js?v=authenticated-header" defer></script>
 </body>
 </html>

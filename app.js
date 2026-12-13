@@ -16,6 +16,7 @@ function useServer(value) {
   accessToken = sessionStorage.getItem(tokenKey()) || '';
 }
 function showLogin(message = '') {
+  document.getElementById('header-actions').hidden = true;
   document.getElementById('login-panel').hidden = false;
   document.getElementById('login-error').textContent = message;
   document.getElementById('startup-message').hidden = true;
@@ -547,12 +548,14 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
       byId('hours-button').disabled = !supportsManagement;
       byId('save-button').disabled = false;
       byId('sign-out').hidden = false;
+      byId('header-actions').hidden = false;
       if (dirty) await saveApp();
     };
     byId('sign-out').addEventListener('click',async()=>{
       if (!await saveApp()) { notify('Keep this window open until your pending changes have saved.'); return; }
       sessionStorage.removeItem(tokenKey());
       accessToken = '';
+      byId('header-actions').hidden = true;
       location.reload();
     });
     byId('download-backup').addEventListener('click',()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),`Oodles backup ${state.settings.week}.json`));
@@ -584,6 +587,7 @@ document.getElementById('login-form').addEventListener('submit',async event=>{
     });
     markSaved('All changes saved');
     renderAll();
+    byId('header-actions').hidden = false;
     }
 
 
