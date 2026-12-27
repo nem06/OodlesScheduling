@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oodles scheduling</title>
-  <link rel="stylesheet" href="./styles.css?v=employee-order">
+  <link rel="stylesheet" href="./styles.css?v=tags-coverage">
 </head>
 <body>
   <header class="app-header">
@@ -51,6 +51,17 @@
         <table id="entry-table" aria-label="Weekly shift entry"><thead id="entry-head"></thead><tbody id="entry-body"></tbody></table>
       </div>
       <p id="entry-errors" role="alert"></p>
+      <section id="coverage-panel" class="coverage-panel" aria-labelledby="coverage-title">
+        <div class="section-bar">
+          <h3 id="coverage-title">Time coverage</h3>
+          <label class="coverage-filter">Tag <select id="coverage-tag" aria-label="Filter time coverage by employee tag"><option value="">All employees</option></select></label>
+        </div>
+        <p class="coverage-help">Each line is one employee’s shift. Lines side by side show people working at the same time. Select a line for names, tags and times. Shaded gaps have no coverage.</p>
+        <div class="table-scroll"><div id="coverage-grid" class="coverage-grid" aria-label="Weekly employee time coverage"></div></div>
+        <p id="coverage-detail" class="coverage-detail" role="status">Select a shift line to see its details.</p>
+        <div id="coverage-legend" class="coverage-legend" aria-label="Employees in the coverage chart"></div>
+        <p id="coverage-warning" class="dialog-error" role="status" hidden></p>
+      </section>
     </section>
     <section id="weekly-panel" class="panel" aria-labelledby="weekly-title">
       <div class="section-bar">
@@ -76,6 +87,7 @@
     <h2 id="employees-title">Employees</h2>
     <p class="dialog-help">Use ↑ and ↓ to change the employee order, then Apply changes. This order is used in schedules, payroll and exports.</p>
     <p class="dialog-help">Turn Enabled off to hide an employee from weeks with no shifts. Their existing shifts and payroll history are kept. You can enable them again here.</p>
+    <p class="dialog-help">Add one or more tags to each employee, such as Chef + Trainee. Use a preset or add your own tag. Tags can filter the time coverage chart.</p>
     <form id="employee-form">
       <div id="employee-list" class="employee-list"></div>
       <p id="employee-error" class="dialog-error" role="alert"></p>
@@ -98,7 +110,7 @@
   </dialog>
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
-  <script src="./core.js" defer></script>
-  <script src="./app.js?v=safari-password-autofill" defer></script>
+  <script src="./core.js?v=tags-coverage" defer></script>
+  <script src="./app.js?v=tags-coverage" defer></script>
 </body>
 </html>

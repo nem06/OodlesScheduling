@@ -7,6 +7,7 @@ const tokenKey = () => `oodles-access-token:${serverBase}`;
 // Keep only an empty template so an expired session can recreate the login form.
 const loginFormTemplate = document.getElementById('login-form').cloneNode(true);
 loginFormTemplate.reset();
+const employeeTagSuggestions = ['Chef','Trainee Chef','Front of the House','Trainee Front of the House','Trainee'];
 function normaliseServer(value) {
   const url = new URL(value);
   const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
@@ -288,6 +289,86 @@ document.addEventListener('submit',async event=>{
       }
       byId('entry-errors').textContent = errors.join(' ');
     }
+    function renderCoverage() {
+      byId('coverage-panel').hidden = state.employees.length === 0;
+      const select = byId('coverage-tag'), previous = select.value;
+      const tagNames = new Map(employeeTagSuggestions.map(tag=>[tag.toLowerCase(),tag]));
+      for (const employee of state.employees) for (const tag of employee.tags || []) {
+        if (!tagNames.has(tag.toLowerCase())) tagNames.set(tag.toLowerCase(),tag);
+      }
+      const all = element('option','All employees'); all.value = '';
+      select.replaceChildren(all,...[...tagNames.values()].map(tag=>{
+        const option = element('option',tag); option.value = tag; return option;
+      }));
+      select.value = [...tagNames.values()].includes(previous) ? previous : '';
+      const days = weeklyDates().map(date=>Oodles.coverageFor(state,date,select.value));
+      const first = Math.min(...days.map(day=>day.open)), last = Math.max(...days.map(day=>day.close));
+      const position = minute => (minute-first)/(last-first)*100;
+      const clock = minute => Oodles.formatClock(`${String(Math.floor(minute/60)%24).padStart(2,'0')}:${String(minute%60).padStart(2,'0')}`);
+      const ticks = [first];
+      const step = last-first > 1200 ? 240 : 120;
+      for (let minute=Math.ceil((first+60)/step)*step;minute<last-30;minute+=step) ticks.push(minute);
+      ticks.push(last);
+      const axis = element('div',undefined,'coverage-axis');
+      const axisHeading = element('div','Time','coverage-day-heading');
+      const ruler = element('div',undefined,'coverage-ruler');
+      for (const minute of ticks) {
+        const tick = element('span',`${clock(minute)}${minute>=1440?' +1':''}`,'coverage-tick');
+        tick.style.top = `${position(minute)}%`; ruler.append(tick);
+      }
+      axis.append(axisHeading,ruler);
+      let invalid = 0;
+      const shown = new Map();
+      const columns = days.map((day,index)=>{
+        invalid += day.invalid;
+        const column = element('div',undefined,'coverage-day'); column.dataset.date = day.date;
+        const heading = element('div',undefined,'coverage-day-heading');
+        heading.append(element('strong',`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)}`),
+          element('span',`${day.shifts.length} scheduled · peak ${day.peak}`,'coverage-count'));
+        const track = element('div',undefined,'coverage-track');
+        for (const minute of ticks) {
+          const gridline = element('div',undefined,'coverage-gridline'); gridline.style.top = `${position(minute)}%`; track.append(gridline);
+        }
+        for (const [start,end] of [[first,day.open],[day.close,last]]) if (end>start) {
+          const closed = element('div',undefined,'coverage-closed'); closed.style.top = `${position(start)}%`;
+          closed.style.height = `${position(end)-position(start)}%`; closed.setAttribute('aria-hidden','true'); track.append(closed);
+        }
+        for (const gap of day.segments.filter(segment=>!segment.count)) {
+          const node = element('div',undefined,'coverage-gap'); node.style.top = `${position(gap.start)}%`;
+          node.style.height = `${position(gap.end)-position(gap.start)}%`;
+          node.title = `No coverage: ${clock(gap.start)} TO ${gap.end===day.close?'CLOSE':clock(gap.end)}`;
+          track.append(node);
+        }
+        const lanes = element('div',undefined,'coverage-lanes');
+        for (const record of day.shifts) {
+          shown.set(record.employee.id,record.employee);
+          const lane = element('div',undefined,'coverage-lane');
+          const bar = element('button',record.employee.name.split(/\s+/)[0],'coverage-bar'); bar.type='button';
+          const detail = `${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)} · ${record.employee.name} · ${(record.employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
+          bar.dataset.employeeId=record.employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end;
+          bar.title=detail; bar.setAttribute('aria-label',detail);
+          bar.style.top = `${position(record.start)}%`; bar.style.height = `${position(record.end)-position(record.start)}%`;
+          bar.style.backgroundColor=record.employee.color; bar.style.color=Oodles.textColor(record.employee.color);
+          const describe = () => { byId('coverage-detail').textContent=detail; };
+          bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
+          lane.append(bar); lanes.append(lane);
+        }
+        track.append(lanes);
+        const close = element('span','CLOSE','coverage-close'); close.style.top = `${position(day.close)}%`; track.append(close);
+        const gapSummary = day.uncoveredMinutes ? `${Oodles.hoursLabel(day.uncoveredMinutes)}h without coverage` : 'Covered until CLOSE';
+        column.append(heading,track,element('p',gapSummary,'coverage-gap-summary'));
+        return column;
+      });
+      byId('coverage-grid').replaceChildren(axis,...columns);
+      byId('coverage-detail').textContent = 'Select a shift line to see its details. +1 means the following day.';
+      byId('coverage-legend').replaceChildren(...state.employees.filter(employee=>shown.has(employee.id)).map(employee=>{
+        const item = element('span',undefined,'coverage-person');
+        const swatch = element('span',undefined,'coverage-swatch'); swatch.style.backgroundColor=employee.color;
+        item.append(swatch,document.createTextNode(`${employee.name}${employee.tags?.length?' · '+employee.tags.join(' + '):''}`)); return item;
+      }));
+      byId('coverage-warning').hidden = !invalid;
+      byId('coverage-warning').textContent = `${invalid} incomplete or invalid shift${invalid===1?' is':'s are'} not drawn. Correct CHECK entries above to include them in coverage.`;
+    }
     function changeShift(employeeId, day, part, value, row) {
       const week = state.weeks[state.settings.week] ||= {};
       const shifts = week[employeeId] ||= Array.from({length:7},()=>({start:'',end:''}));
@@ -303,6 +384,7 @@ document.addEventListener('submit',async event=>{
       updateEntrySummary();
       renderWeekly();
       renderPayroll();
+      renderCoverage();
       if (state.employees.find(employee=>employee.id===employeeId)?.active === false && !shifts.some(shift=>shift.start || shift.end)) renderEntry();
     }
     function renderEntry() {
@@ -323,6 +405,7 @@ document.addEventListener('submit',async event=>{
       const rows = Oodles.visibleEmployees(state,dates).map(employee=>{
         const row = element('tr'); row.dataset.employeeId = employee.id;
         const nameCell = coloredCell(row,employee.name,employee,'name-cell');
+        if (employee.tags?.length) nameCell.append(element('span',employee.tags.join(' · '),'employee-tags-label'));
         if (employee.active === false) nameCell.append(element('span','Disabled','disabled-badge'));
         dates.forEach((date,day)=>{
           const shift = Oodles.shiftAt(state,date,employee.id);
@@ -347,7 +430,7 @@ document.addEventListener('submit',async event=>{
       byId('entry-body').replaceChildren(...rows);
       updateEntrySummary();
     }
-    function renderAll() { renderEntry(); renderWeekly(); renderPayroll(); byId('setup-note').hidden = state.employees.length > 0; }
+    function renderAll() { renderEntry(); renderCoverage(); renderWeekly(); renderPayroll(); byId('setup-note').hidden = state.employees.length > 0; }
     function selectWeek(week) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
       state.settings.week = Oodles.mondayOf(week);
@@ -392,7 +475,41 @@ document.addEventListener('submit',async event=>{
           button.addEventListener('click',()=>moveEmployee(index,offset));
           order.append(button);
         }
-        row.append(name,color,enabled,order); return row;
+        const tags = element('div',undefined,'employee-tags-editor');
+        tags.append(element('span','Tags','employee-tags-caption'));
+        const chips = element('div',undefined,'employee-tag-chips');
+        const choices = element('select'); choices.setAttribute('aria-label',`Add a tag for employee ${index+1}`);
+        const placeholder = element('option','Add tag…'); placeholder.value=''; choices.append(placeholder);
+        const known = new Map(employeeTagSuggestions.map(tag=>[tag.toLowerCase(),tag]));
+        employeeDraft.forEach(person=>(person.tags || []).forEach(tag=>{if (!known.has(tag.toLowerCase())) known.set(tag.toLowerCase(),tag);}));
+        for (const tag of known.values()) { const option = element('option',tag); option.value=tag; choices.append(option); }
+        const custom = element('input'); custom.type='text'; custom.maxLength=40; custom.placeholder='Custom tag';
+        custom.setAttribute('aria-label',`Custom tag for employee ${index+1}`);
+        const add = element('button','Add'); add.type='button';
+        add.setAttribute('aria-label',`Add custom tag for employee ${index+1}`);
+        function renderChips() {
+          chips.replaceChildren(...(employee.tags || []).map(tag=>{
+            const chip = element('button',`${tag} ×`,'employee-tag-chip'); chip.type='button';
+            chip.setAttribute('aria-label',`Remove ${tag} tag from employee ${index+1}`);
+            chip.addEventListener('click',()=>{employee.tags=employee.tags.filter(value=>value!==tag);renderChips();});
+            return chip;
+          }));
+        }
+        function addTag(value) {
+          const tag = value.trim();
+          if (!tag) return;
+          const current = employee.tags || [];
+          if (current.some(existing=>existing.toLowerCase()===tag.toLowerCase())) return;
+          if (current.length>=8 || tag.length>40 || /[\u0000-\u001f]/.test(tag)) {
+            byId('employee-error').textContent='Use up to 8 tags per employee, with 1–40 characters each.'; return;
+          }
+          employee.tags=[...current,tag]; byId('employee-error').textContent=''; custom.value=''; renderChips();
+        }
+        choices.addEventListener('change',()=>{addTag(choices.value);choices.value='';});
+        add.addEventListener('click',()=>addTag(custom.value));
+        custom.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();addTag(custom.value);}});
+        renderChips(); tags.append(chips,choices,custom,add);
+        row.append(name,color,enabled,order,tags); return row;
       }));
     }
     function moveEmployee(index,offset) {
@@ -413,7 +530,7 @@ document.addEventListener('submit',async event=>{
     function addEmployee() {
       let number = Math.max(0,...employeeDraft.map(employee=>Number(employee.id.replace(/^E/,''))||0))+1;
       while (employeeDraft.some(employee=>employee.id===`E${String(number).padStart(3,'0')}`)) number++;
-      employeeDraft.push({id:`E${String(number).padStart(3,'0')}`,name:'',color:'#ffffff',active:true});
+      employeeDraft.push({id:`E${String(number).padStart(3,'0')}`,name:'',color:'#ffffff',active:true,tags:[]});
       renderEmployees();
       byId('employee-list').lastElementChild.querySelector('input').focus();
     }
@@ -423,7 +540,7 @@ document.addEventListener('submit',async event=>{
       if (names.some(name=>!name) || new Set(names).size!==names.length) {
         byId('employee-error').textContent = 'Give every employee a different, nonempty name.'; return;
       }
-      state.employees = employeeDraft.map(employee=>({...employee,name:employee.name.trim()}));
+      state.employees = employeeDraft.map(employee=>({...employee,name:employee.name.trim(),tags:employee.tags || []}));
       byId('employee-dialog').close(); markDirty(); renderAll();
     }
     function renderHoursDraft() {
@@ -581,6 +698,7 @@ document.addEventListener('submit',async event=>{
     byId('payroll-half').addEventListener('change',event=>{state.settings.half=event.target.value;markDirty();renderPayroll();});
     byId('employees-button').addEventListener('click',openEmployees);
     byId('hours-button').addEventListener('click',openHours);
+    byId('coverage-tag').addEventListener('change',renderCoverage);
     byId('hours-effective').addEventListener('change',loadHoursDraft);
     byId('hours-form').addEventListener('submit',applyHours);
     byId('cancel-hours').addEventListener('click',()=>byId('hours-dialog').close());
@@ -646,7 +764,8 @@ document.addEventListener('submit',async event=>{
         const imported=result.data;
         imported.businessHours ||= JSON.parse(JSON.stringify(state.businessHours || Oodles.defaultBusinessHours()));
         imported.employees=imported.employees.map(employee=>({...employee,
-          active:employee.active ?? state.employees.find(existing=>existing.id===employee.id)?.active ?? true}));
+          active:employee.active ?? state.employees.find(existing=>existing.id===employee.id)?.active ?? true,
+          tags:employee.tags ?? state.employees.find(existing=>existing.id===employee.id)?.tags ?? []}));
         state = imported;
         markDirty(); renderAll();
         if (await saveApp()) notify('Scheduling data imported and saved.');

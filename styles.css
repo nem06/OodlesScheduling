@@ -51,6 +51,33 @@
     .bad { color:#a21d22; background:#ffe9e9 !important; font-weight:bold; }
     #entry-errors { color:#a21d22; font-size:14px; margin:12px 0 0; }
     #entry-errors:empty { display:none; }
+    .employee-tags-label { display:block; margin-top:4px; font-size:11px; line-height:1.4; font-weight:normal; }
+    .coverage-panel { border-top:1px solid #dce5ed; margin-top:20px; padding-top:18px; }
+    .coverage-panel h3 { margin:0; font-size:17px; }
+    .coverage-panel .section-bar { margin-bottom:8px; }
+    .coverage-filter { display:flex; align-items:center; gap:8px; font-size:14px; }
+    .coverage-filter select { max-width:255px; }
+    .coverage-help,.coverage-detail { color:var(--muted); font-size:13px; line-height:1.5; margin:8px 0 14px; }
+    .coverage-grid { display:grid; grid-template-columns:44px repeat(7,minmax(130px,1fr)); gap:10px; min-width:1090px; padding:0 1px 8px; }
+    .coverage-day-heading { height:56px; display:flex; flex-direction:column; justify-content:center; gap:6px; text-align:center; font-size:13px; }
+    .coverage-count { color:var(--muted); font-size:11px; }
+    .coverage-ruler,.coverage-track { position:relative; height:320px; margin-top:6px; }
+    .coverage-ruler { margin-right:4px; }
+    .coverage-tick { position:absolute; right:0; transform:translateY(-50%); font-size:11px; white-space:nowrap; color:var(--muted); }
+    .coverage-track { border:1px solid #b7c6d2; border-radius:4px; background:#f8fbfd; }
+    .coverage-gridline { position:absolute; left:0; right:0; border-top:1px solid #dce5ed; pointer-events:none; }
+    .coverage-closed { position:absolute; left:0; right:0; background:repeating-linear-gradient(135deg,#e9eef2,#e9eef2 5px,#f3f6f8 5px,#f3f6f8 10px); }
+    .coverage-gap { position:absolute; left:0; right:0; background:#fff0e6b3; border-block:1px dashed #d1a681; }
+    .coverage-lanes { position:absolute; inset:0 5px; display:flex; gap:3px; pointer-events:none; }
+    .coverage-lane { position:relative; flex:1; min-width:0; }
+    .coverage-bar { position:absolute; left:0; width:100%; min-width:0; min-height:0; padding:4px 0; overflow:hidden; writing-mode:vertical-rl; text-align:left; text-overflow:clip; font-size:11px; line-height:1.2; border:1px solid #52677788; border-radius:4px; pointer-events:auto; }
+    .coverage-bar:hover,.coverage-bar:focus-visible { border-color:#172b3b; box-shadow:0 0 0 1px #172b3b; filter:brightness(.96); z-index:2; }
+    .coverage-close { position:absolute; right:1px; transform:translateY(-100%); padding:2px 3px; background:#eaf1f6e8; border-radius:2px; font-size:9px; font-weight:bold; pointer-events:none; }
+    .coverage-gap-summary { font-size:11px; text-align:center; color:var(--muted); margin:12px 0 0; }
+    .coverage-detail { min-height:20px; margin:8px 0; }
+    .coverage-legend { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:12px; line-height:1.5; }
+    .coverage-person { display:inline-flex; align-items:center; gap:6px; }
+    .coverage-swatch { width:12px; height:12px; flex-shrink:0; border:1px solid #52677788; border-radius:3px; }
     .payroll-controls { margin-bottom:16px; }
     #payroll-table { min-width:1850px; }
     #payroll-table .employee-head { width:225px; }
@@ -67,6 +94,15 @@
     .employee-order { display:flex; gap:4px; }
     .employee-order button { padding:6px 8px; min-width:30px; font-size:16px; }
     .employee-edit input[type=color] { width:45px; padding:3px; }
+    #employee-dialog { width:min(820px,calc(100vw - 30px)); }
+    .employee-edit { border-bottom:1px solid #dce5ed; padding-bottom:12px; margin-bottom:4px; }
+    .employee-tags-editor { grid-column:1 / -1; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    .employee-tags-caption { font-size:12px; color:var(--muted); }
+    .employee-tag-chips { display:contents; }
+    .employee-tag-chip { padding:5px 8px; border-radius:14px; background:#edf4fa; border-color:#c7d7e5; font-size:12px; }
+    .employee-tags-editor select { width:195px; max-width:100%; }
+    .employee-tags-editor input { width:125px; }
+    .employee-tags-editor > button { padding:7px 9px; }
     .employee-enabled { display:flex; align-items:center; gap:7px; font-size:14px; cursor:pointer; }
     .employee-enabled input { min-height:0; width:17px; height:17px; margin:0; accent-color:#214f71; }
     .disabled-badge { display:block; font-size:11px; margin-top:4px; font-weight:normal; }

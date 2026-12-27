@@ -99,10 +99,28 @@ const Oodles = (() => {
         if (end) result.push(`${String(Math.floor(close/60)%24).padStart(2,'0')}:${String(close%60).padStart(2,'0')}`,'CLOSE');
         return result;
       }
+      function coverageFor(state, date, tag = '') {
+        const open = openingMinutes(date,state.businessHours), close = closingMinutes(date,state.businessHours);
+        const shifts = [];
+        let invalid = 0;
+        for (const employee of state.employees) {
+          if (tag && !(employee.tags || []).some(value=>value.toLowerCase() === tag.toLowerCase())) continue;
+          const shift = shiftAt(state,date,employee.id), stats = shiftStats(shift,date,state.businessHours);
+          if (stats.error) { invalid++; continue; }
+          if (stats.empty) continue;
+          const start = operatingMinutes(shift.start,date,state.businessHours);
+          shifts.push({employee,shift,start,end:start+stats.minutes,label:shiftLabel(shift,date,state.businessHours)});
+        }
+        const boundaries = [...new Set([open,close,...shifts.flatMap(shift=>[shift.start,shift.end])])].sort((a,b)=>a-b);
+        const segments = boundaries.slice(0,-1).map((start,index)=>({start,end:boundaries[index+1],
+          count:shifts.filter(shift=>shift.start <= start && shift.end > start).length}));
+        return {date,open,close,shifts,segments,invalid,peak:Math.max(0,...segments.map(segment=>segment.count)),
+          uncoveredMinutes:segments.filter(segment=>!segment.count).reduce((sum,segment)=>sum+segment.end-segment.start,0)};
+      }
       function textColor(color) {
         const values = [1,3,5].map(index=>parseInt(color.slice(index,index+2),16));
         return values[0]*.299+values[1]*.587+values[2]*.114 < 130 ? '#ffffff' : '#111111';
       }
-      return {DAY_NAMES,addDays,mondayOf,dayIndex,defaultBusinessHours,hoursFor,openingMinutes,closingMinutes,shiftStats,shiftAt,shiftLabel,formatClock,hoursLabel,shortDate,periodDates,summarise,visibleEmployees,timeChoices,textColor};
+      return {DAY_NAMES,addDays,mondayOf,dayIndex,defaultBusinessHours,hoursFor,openingMinutes,closingMinutes,shiftStats,shiftAt,shiftLabel,formatClock,hoursLabel,shortDate,periodDates,summarise,visibleEmployees,timeChoices,coverageFor,textColor};
     })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Oodles;
