@@ -288,7 +288,7 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     assert.deepEqual((await localPool.query('SELECT * FROM oodles.shifts ORDER BY employee_id,shift_date')).rows,shiftsBeforeTags);
     assert.equal(byId('payroll-foot').querySelector('[data-grand-total]').textContent,'29','Tags do not change payroll hours.');
     assert.equal(byId('coverage-grid').querySelectorAll('.coverage-day').length,7);
-    assert.equal(bars().length,1);
+    assert.equal(bars().length,2,'A multi-tag employee appears in each role.');
     bars()[0].click();assert.match(byId('coverage-detail').textContent,/Chef \+ Trainee · 12 TO CLOSE/);
     const revisionBeforeFilter=(await store.read()).revision;
     edit(byId('coverage-tag'),'Front of the House');
@@ -300,7 +300,7 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     edit(shift('E001',0,'end'),'18:00');await saved();
     assert.equal(byId('coverage-warning').hidden,true);assert.equal(bars().length,1);
     edit(byId('coverage-tag'),'');
-    assert.equal(bars().length,2);
+    assert.equal(bars().length,4,'Two people with two tags each appear in four role segments.');
     assert.match(byId('coverage-grid').querySelector('.coverage-day').textContent,/2 scheduled · peak 2/);
     assert.equal(bars()[0].dataset.start,'720');assert.equal(bars()[0].dataset.end,'1260');
     const backupBeforeLegacyImport=(await store.read()).data;

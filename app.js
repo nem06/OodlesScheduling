@@ -305,18 +305,45 @@ document.addEventListener('submit',async event=>{
       const first = Math.min(...days.map(day=>day.open)), last = Math.max(...days.map(day=>day.close));
       const position = minute => (minute-first)/(last-first)*100;
       const clock = minute => Oodles.formatClock(`${String(Math.floor(minute/60)%24).padStart(2,'0')}:${String(minute%60).padStart(2,'0')}`);
-      const ticks = [first];
-      const step = last-first > 1200 ? 240 : 120;
-      for (let minute=Math.ceil((first+60)/step)*step;minute<last-30;minute+=step) ticks.push(minute);
-      ticks.push(last);
-      const axis = element('div',undefined,'coverage-axis');
-      const axisHeading = element('div','Time','coverage-day-heading');
-      const ruler = element('div',undefined,'coverage-ruler');
-      for (const minute of ticks) {
-        const tick = element('span',`${clock(minute)}${minute>=1440?' +1':''}`,'coverage-tick');
-        tick.style.top = `${position(minute)}%`; ruler.append(tick);
+      // Earliest starts first: a handoff at the previous end reuses that line.
+      function packLanes(records) {
+        const lanes = [];
+        const sorted = [...records].sort((a,b)=>a.start-b.start || b.end-a.end || a.employee.id.localeCompare(b.employee.id));
+        for (const record of sorted) {
+          const lane = lanes.find(line=>line.at(-1).end <= record.start);
+          if (lane) lane.push(record); else lanes.push([record]);
+        }
+        return lanes;
       }
-      axis.append(axisHeading,ruler);
+      const roleTags = new Map();
+      let untagged = false;
+      for (const employee of Oodles.visibleEmployees(state,weeklyDates())) {
+        if (!employee.tags?.length) untagged = true;
+        for (const tag of employee.tags || []) roleTags.set(tag.toLowerCase(),tagNames.get(tag.toLowerCase()));
+      }
+      const roles = (select.value ? [select.value] : [...tagNames.values()].filter(tag=>roleTags.has(tag.toLowerCase())))
+        .map(tag=>({label:tag,matches:employee=>(employee.tags || []).some(value=>value.toLowerCase()===tag.toLowerCase())}));
+      if (!select.value && untagged) roles.push({label:'No tags',matches:employee=>!employee.tags?.length});
+      if (!roles.length) roles.push({label:select.value || 'No tags',matches:()=>false});
+      for (const role of roles) {
+        role.days = days.map(day=>{
+          const records = day.shifts.filter(record=>role.matches(record.employee));
+          const segments = day.segments.map(segment=>({...segment,count:records.filter(record=>record.start<=segment.start && record.end>segment.start).length}));
+          const gaps = [];
+          for (const segment of segments.filter(segment=>!segment.count)) {
+            if (gaps.at(-1)?.end===segment.start) gaps.at(-1).end=segment.end;
+            else gaps.push({...segment});
+          }
+          return {lanes:packLanes(records),gaps};
+        });
+        role.height = Math.max(1,...role.days.map(day=>day.lanes.length))*18+12;
+      }
+      const labels = element('div',undefined,'coverage-roles');
+      labels.append(element('div','Role','coverage-day-heading'),element('div',undefined,'coverage-ruler'));
+      for (const role of roles) {
+        const label = element('div',undefined,'coverage-role-label'); label.title=role.label;
+        label.append(element('span',role.label)); label.style.height=`${role.height}px`; labels.append(label);
+      }
       let invalid = 0;
       const shown = new Map();
       const columns = days.map((day,index)=>{
@@ -325,41 +352,57 @@ document.addEventListener('submit',async event=>{
         const heading = element('div',undefined,'coverage-day-heading');
         heading.append(element('strong',`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)}`),
           element('span',`${day.shifts.length} scheduled · peak ${day.peak}`,'coverage-count'));
-        const track = element('div',undefined,'coverage-track');
+        const ruler = element('div',undefined,'coverage-ruler');
+        const middle = Math.round((day.open+day.close)/120)*60;
+        const ticks = [day.open,...(middle>day.open && middle<day.close ? [middle] : []),day.close];
         for (const minute of ticks) {
-          const gridline = element('div',undefined,'coverage-gridline'); gridline.style.top = `${position(minute)}%`; track.append(gridline);
+          const tick = element('span',`${clock(minute)}${minute>=1440?' +1':''}`,'coverage-tick');
+          tick.style.left=`${position(minute)}%`;
+          tick.dataset.edge=minute===first?'start':minute===last?'end':'middle';
+          if (minute===day.close) tick.title='CLOSE';
+          ruler.append(tick);
         }
-        for (const [start,end] of [[first,day.open],[day.close,last]]) if (end>start) {
-          const closed = element('div',undefined,'coverage-closed'); closed.style.top = `${position(start)}%`;
-          closed.style.height = `${position(end)-position(start)}%`; closed.setAttribute('aria-hidden','true'); track.append(closed);
+        column.append(heading,ruler);
+        for (const role of roles) {
+          const track = element('div',undefined,'coverage-role-track');
+          track.dataset.role=role.label; track.style.height=`${role.height}px`;
+          for (const minute of ticks) {
+            const gridline=element('div',undefined,'coverage-gridline'); gridline.style.left=`${position(minute)}%`; track.append(gridline);
+          }
+          for (const [start,end] of [[first,day.open],[day.close,last]]) if (end>start) {
+            const closed=element('div',undefined,'coverage-closed'); closed.style.left=`${position(start)}%`;
+            closed.style.width=`${position(end)-position(start)}%`; closed.setAttribute('aria-hidden','true'); track.append(closed);
+          }
+          for (const gap of role.days[index].gaps) {
+            const node=element('div',undefined,'coverage-gap'); node.style.left=`${position(gap.start)}%`;
+            node.style.width=`${position(gap.end)-position(gap.start)}%`;
+            node.title=`${role.label}: no coverage ${clock(gap.start)} TO ${gap.end===day.close?'CLOSE':clock(gap.end)}`;
+            track.append(node);
+          }
+          const lanes = element('div',undefined,'coverage-lanes');
+          for (const records of role.days[index].lanes) {
+            const lane=element('div',undefined,'coverage-lane');
+            for (const record of records) {
+              shown.set(record.employee.id,record.employee);
+              const bar=element('button',undefined,'coverage-bar'); bar.type='button';
+              const detail=`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)} · ${record.employee.name} · ${(record.employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
+              bar.dataset.employeeId=record.employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end;
+              bar.title=detail; bar.setAttribute('aria-label',`${role.label}: ${detail}`);
+              bar.style.left=`${position(record.start)}%`; bar.style.width=`${position(record.end)-position(record.start)}%`;
+              bar.style.setProperty('--coverage-color',record.employee.color);
+              const describe=()=>{byId('coverage-detail').textContent=detail;};
+              bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
+              lane.append(bar);
+            }
+            lanes.append(lane);
+          }
+          track.append(lanes); column.append(track);
         }
-        for (const gap of day.segments.filter(segment=>!segment.count)) {
-          const node = element('div',undefined,'coverage-gap'); node.style.top = `${position(gap.start)}%`;
-          node.style.height = `${position(gap.end)-position(gap.start)}%`;
-          node.title = `No coverage: ${clock(gap.start)} TO ${gap.end===day.close?'CLOSE':clock(gap.end)}`;
-          track.append(node);
-        }
-        const lanes = element('div',undefined,'coverage-lanes');
-        for (const record of day.shifts) {
-          shown.set(record.employee.id,record.employee);
-          const lane = element('div',undefined,'coverage-lane');
-          const bar = element('button',record.employee.name.split(/\s+/)[0],'coverage-bar'); bar.type='button';
-          const detail = `${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)} · ${record.employee.name} · ${(record.employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
-          bar.dataset.employeeId=record.employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end;
-          bar.title=detail; bar.setAttribute('aria-label',detail);
-          bar.style.top = `${position(record.start)}%`; bar.style.height = `${position(record.end)-position(record.start)}%`;
-          bar.style.backgroundColor=record.employee.color; bar.style.color=Oodles.textColor(record.employee.color);
-          const describe = () => { byId('coverage-detail').textContent=detail; };
-          bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
-          lane.append(bar); lanes.append(lane);
-        }
-        track.append(lanes);
-        const close = element('span','CLOSE','coverage-close'); close.style.top = `${position(day.close)}%`; track.append(close);
         const gapSummary = day.uncoveredMinutes ? `${Oodles.hoursLabel(day.uncoveredMinutes)}h without coverage` : 'Covered until CLOSE';
-        column.append(heading,track,element('p',gapSummary,'coverage-gap-summary'));
+        column.append(element('p',gapSummary,'coverage-gap-summary'));
         return column;
       });
-      byId('coverage-grid').replaceChildren(axis,...columns);
+      byId('coverage-grid').replaceChildren(labels,...columns);
       byId('coverage-detail').textContent = 'Select a shift line to see its details. +1 means the following day.';
       byId('coverage-legend').replaceChildren(...state.employees.filter(employee=>shown.has(employee.id)).map(employee=>{
         const item = element('span',undefined,'coverage-person');
