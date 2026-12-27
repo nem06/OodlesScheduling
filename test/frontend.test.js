@@ -292,7 +292,7 @@ test('the real login and UI save queued edits, new employees, next weeks, re-log
     bars()[0].click();assert.match(byId('coverage-detail').textContent,/Chef \+ Trainee · 12 TO CLOSE/);
     const revisionBeforeFilter=(await store.read()).revision;
     edit(byId('coverage-tag'),'Front of the House');
-    assert.equal(bars().length,0);assert.equal(byId('coverage-grid').querySelectorAll('.coverage-gap').length,7);
+    assert.equal(bars().length,0);assert.equal(byId('coverage-grid').querySelectorAll('.coverage-role-track').length,7);
     assert.equal((await store.read()).revision,revisionBeforeFilter,'A coverage filter does not save or modify shifts.');
     edit(shift('E001',0,'start'),'12:00');
     assert.equal(byId('coverage-warning').hidden,false,'Incomplete shifts must be explained rather than shown as coverage.');

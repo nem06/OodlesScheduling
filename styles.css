@@ -52,35 +52,35 @@
     #entry-errors { color:#a21d22; font-size:14px; margin:12px 0 0; }
     #entry-errors:empty { display:none; }
     .employee-tags-label { display:block; margin-top:4px; font-size:11px; line-height:1.4; font-weight:normal; }
-    .coverage-panel { border-top:1px solid #dce5ed; margin-top:20px; padding-top:18px; }
+    .coverage-panel { margin-top:20px; padding-top:18px; }
     .coverage-panel h3 { margin:0; font-size:17px; }
     .coverage-panel .section-bar { margin-bottom:8px; }
     .coverage-filter { display:flex; align-items:center; gap:8px; font-size:14px; }
     .coverage-filter select { max-width:255px; }
     .coverage-help,.coverage-detail { color:var(--muted); font-size:13px; line-height:1.5; margin:8px 0 14px; }
     .coverage-grid { display:grid; grid-template-columns:150px repeat(7,minmax(130px,1fr)); gap:10px; min-width:1170px; padding:0 1px 8px; }
+    .coverage-day { border-left:1px solid #e3e9ee; padding-left:10px; }
     .coverage-day-heading { height:56px; display:flex; flex-direction:column; justify-content:center; gap:6px; text-align:center; font-size:13px; }
     .coverage-count { color:var(--muted); font-size:11px; }
     .coverage-ruler { position:relative; height:24px; margin:0 1px; }
     .coverage-tick { position:absolute; top:0; transform:translateX(-50%); font-size:10px; white-space:nowrap; color:var(--muted); }
     .coverage-tick[data-edge=start] { transform:none; }
     .coverage-tick[data-edge=end] { transform:translateX(-100%); }
-    .coverage-role-label { display:flex; align-items:center; padding:4px 8px 4px 0; font-size:12px; border-bottom:1px solid #dce5ed; line-height:1.3; }
+    .coverage-role-label { display:flex; align-items:center; padding:4px 8px 4px 0; font-size:12px; line-height:1.3; }
     .coverage-role-label span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .coverage-role-track { position:relative; border-bottom:1px solid #dce5ed; background:#f8fbfd; }
-    .coverage-gridline { position:absolute; top:0; bottom:0; border-left:1px solid #dce5ed; pointer-events:none; }
-    .coverage-closed { position:absolute; top:0; bottom:0; background:repeating-linear-gradient(135deg,#e9eef2,#e9eef2 5px,#f3f6f8 5px,#f3f6f8 10px); }
-    .coverage-gap { position:absolute; top:0; bottom:0; background:#fff0e6b3; border-inline:1px dashed #d1a681; }
+    .coverage-role-track { position:relative; }
+    .coverage-role-label,.coverage-role-track { border-bottom:1px solid #e8edf2; }
+    .coverage-role-label:last-child,.coverage-role-track:last-child { border-bottom:0; }
     .coverage-lanes { position:absolute; inset:6px 0; display:grid; grid-auto-rows:18px; pointer-events:none; }
     .coverage-lane { position:relative; height:18px; min-width:0; }
     .coverage-bar { position:absolute; top:0; height:18px; min-width:0; min-height:0; padding:0; border:0; border-radius:0; background:transparent; pointer-events:auto; }
-    .coverage-bar::before { content:''; position:absolute; top:7px; left:0; width:100%; height:4px; border:1px solid #52677788; background:var(--coverage-color); }
-    .coverage-bar:hover,.coverage-bar:focus-visible { background:#172b3b12; box-shadow:0 0 0 1px #172b3b; z-index:2; }
-    .coverage-gap-summary { font-size:11px; text-align:center; color:var(--muted); margin:12px 0 0; }
+    .coverage-bar::before { content:''; position:absolute; top:7px; left:0; width:100%; height:4px; border-radius:999px; background:#566477; }
+    .coverage-joined-start::before { border-top-left-radius:0; border-bottom-left-radius:0; }
+    .coverage-joined-end::before { border-top-right-radius:0; border-bottom-right-radius:0; }
+    .coverage-bar:hover,.coverage-bar:focus-visible { background:transparent; box-shadow:none; outline:none; z-index:2; }
+    .coverage-bar:hover::before { background:#27394d; }
+    .coverage-bar:focus-visible::before { box-shadow:0 0 0 2px #8da7c0; }
     .coverage-detail { min-height:20px; margin:8px 0; }
-    .coverage-legend { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:12px; line-height:1.5; }
-    .coverage-person { display:inline-flex; align-items:center; gap:6px; }
-    .coverage-swatch { width:12px; height:12px; flex-shrink:0; border:1px solid #52677788; border-radius:3px; }
     .payroll-controls { margin-bottom:16px; }
     #payroll-table { min-width:1850px; }
     #payroll-table .employee-head { width:225px; }

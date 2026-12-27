@@ -74,7 +74,8 @@ test('horizontal role coverage reuses one line for back-to-back shifts and adds 
     assert.equal(role(monday,'Chef').querySelectorAll('.coverage-lane').length,1,'Clearing the overlap immediately removes the extra line.');
     edit(shift('E002',0,'start'),'18:00');
     assert.equal(role(monday,'Chef').querySelectorAll('.coverage-lane').length,1,'Separate shifts with a real gap can still reuse a line.');
-    assert.ok([...role(monday,'Chef').querySelectorAll('.coverage-gap')].some(gap=>gap.title.includes('5 TO 6')));
+    const separated=[...role(monday,'Chef').querySelectorAll('.coverage-bar')];
+    assert.ok(Number.parseFloat(separated[0].style.left)+Number.parseFloat(separated[0].style.width)<Number.parseFloat(separated[1].style.left),'A real gap stays blank between segments.');
   } finally {window.close();}
 });
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oodles scheduling</title>
-  <link rel="stylesheet" href="./styles.css?v=horizontal-coverage">
+  <link rel="stylesheet" href="./styles.css?v=clean-coverage">
 </head>
 <body>
   <header class="app-header">
@@ -56,10 +56,9 @@
           <h3 id="coverage-title">Time coverage</h3>
           <label class="coverage-filter">Tag <select id="coverage-tag" aria-label="Filter time coverage by employee tag"><option value="">All employees</option></select></label>
         </div>
-        <p class="coverage-help">Thin horizontal lines show coverage by role. Back-to-back shifts share one line; overlapping shifts use extra lines. Select a segment for names and times. Multiple tags appear in each role. Shaded gaps have no coverage for that role.</p>
+        <p class="coverage-help">Back-to-back shifts share a line. Select a segment for details. +1 means the following day.</p>
         <div class="table-scroll"><div id="coverage-grid" class="coverage-grid" aria-label="Weekly employee time coverage"></div></div>
-        <p id="coverage-detail" class="coverage-detail" role="status">Select a shift line to see its details.</p>
-        <div id="coverage-legend" class="coverage-legend" aria-label="Employees in the coverage chart"></div>
+        <p id="coverage-detail" class="coverage-detail" role="status" hidden></p>
         <p id="coverage-warning" class="dialog-error" role="status" hidden></p>
       </section>
     </section>
@@ -111,6 +110,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js?v=tags-coverage" defer></script>
-  <script src="./app.js?v=horizontal-coverage" defer></script>
+  <script src="./app.js?v=clean-coverage" defer></script>
 </body>
 </html>

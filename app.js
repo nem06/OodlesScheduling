@@ -328,13 +328,7 @@ document.addEventListener('submit',async event=>{
       for (const role of roles) {
         role.days = days.map(day=>{
           const records = day.shifts.filter(record=>role.matches(record.employee));
-          const segments = day.segments.map(segment=>({...segment,count:records.filter(record=>record.start<=segment.start && record.end>segment.start).length}));
-          const gaps = [];
-          for (const segment of segments.filter(segment=>!segment.count)) {
-            if (gaps.at(-1)?.end===segment.start) gaps.at(-1).end=segment.end;
-            else gaps.push({...segment});
-          }
-          return {lanes:packLanes(records),gaps};
+          return {lanes:packLanes(records)};
         });
         role.height = Math.max(1,...role.days.map(day=>day.lanes.length))*18+12;
       }
@@ -345,7 +339,6 @@ document.addEventListener('submit',async event=>{
         label.append(element('span',role.label)); label.style.height=`${role.height}px`; labels.append(label);
       }
       let invalid = 0;
-      const shown = new Map();
       const columns = days.map((day,index)=>{
         invalid += day.invalid;
         const column = element('div',undefined,'coverage-day'); column.dataset.date = day.date;
@@ -366,31 +359,18 @@ document.addEventListener('submit',async event=>{
         for (const role of roles) {
           const track = element('div',undefined,'coverage-role-track');
           track.dataset.role=role.label; track.style.height=`${role.height}px`;
-          for (const minute of ticks) {
-            const gridline=element('div',undefined,'coverage-gridline'); gridline.style.left=`${position(minute)}%`; track.append(gridline);
-          }
-          for (const [start,end] of [[first,day.open],[day.close,last]]) if (end>start) {
-            const closed=element('div',undefined,'coverage-closed'); closed.style.left=`${position(start)}%`;
-            closed.style.width=`${position(end)-position(start)}%`; closed.setAttribute('aria-hidden','true'); track.append(closed);
-          }
-          for (const gap of role.days[index].gaps) {
-            const node=element('div',undefined,'coverage-gap'); node.style.left=`${position(gap.start)}%`;
-            node.style.width=`${position(gap.end)-position(gap.start)}%`;
-            node.title=`${role.label}: no coverage ${clock(gap.start)} TO ${gap.end===day.close?'CLOSE':clock(gap.end)}`;
-            track.append(node);
-          }
           const lanes = element('div',undefined,'coverage-lanes');
           for (const records of role.days[index].lanes) {
             const lane=element('div',undefined,'coverage-lane');
-            for (const record of records) {
-              shown.set(record.employee.id,record.employee);
+            for (const [segmentIndex,record] of records.entries()) {
               const bar=element('button',undefined,'coverage-bar'); bar.type='button';
               const detail=`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)} · ${record.employee.name} · ${(record.employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
               bar.dataset.employeeId=record.employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end;
               bar.title=detail; bar.setAttribute('aria-label',`${role.label}: ${detail}`);
               bar.style.left=`${position(record.start)}%`; bar.style.width=`${position(record.end)-position(record.start)}%`;
-              bar.style.setProperty('--coverage-color',record.employee.color);
-              const describe=()=>{byId('coverage-detail').textContent=detail;};
+              bar.classList.toggle('coverage-joined-start',records[segmentIndex-1]?.end===record.start);
+              bar.classList.toggle('coverage-joined-end',records[segmentIndex+1]?.start===record.end);
+              const describe=()=>{byId('coverage-detail').textContent=detail;byId('coverage-detail').hidden=false;};
               bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
               lane.append(bar);
             }
@@ -398,17 +378,11 @@ document.addEventListener('submit',async event=>{
           }
           track.append(lanes); column.append(track);
         }
-        const gapSummary = day.uncoveredMinutes ? `${Oodles.hoursLabel(day.uncoveredMinutes)}h without coverage` : 'Covered until CLOSE';
-        column.append(element('p',gapSummary,'coverage-gap-summary'));
         return column;
       });
       byId('coverage-grid').replaceChildren(labels,...columns);
-      byId('coverage-detail').textContent = 'Select a shift line to see its details. +1 means the following day.';
-      byId('coverage-legend').replaceChildren(...state.employees.filter(employee=>shown.has(employee.id)).map(employee=>{
-        const item = element('span',undefined,'coverage-person');
-        const swatch = element('span',undefined,'coverage-swatch'); swatch.style.backgroundColor=employee.color;
-        item.append(swatch,document.createTextNode(`${employee.name}${employee.tags?.length?' · '+employee.tags.join(' + '):''}`)); return item;
-      }));
+      byId('coverage-detail').textContent = '';
+      byId('coverage-detail').hidden = true;
       byId('coverage-warning').hidden = !invalid;
       byId('coverage-warning').textContent = `${invalid} incomplete or invalid shift${invalid===1?' is':'s are'} not drawn. Correct CHECK entries above to include them in coverage.`;
     }
