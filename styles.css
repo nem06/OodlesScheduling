@@ -82,6 +82,7 @@
     .coverage-front-only:hover::before { background:#b91c1c; }
     .coverage-bar:focus-visible::before { box-shadow:0 0 0 2px #8da7c0; }
     .coverage-detail { min-height:20px; margin:8px 0; }
+    #weekly-table tfoot .weekly-coverage-gap td { height:16px; padding:0; border:0; background:#fff; }
     #weekly-table tfoot .weekly-coverage-row th,#weekly-table tfoot .weekly-coverage-row td { background:#fff; color:var(--ink); height:auto; padding:0; font-weight:normal; border-width:1px; }
     #weekly-table tfoot .weekly-coverage-row .weekly-coverage-label { padding:4px 8px; text-align:left; font-size:12px; }
     #weekly-table tfoot .weekly-coverage-axis .weekly-coverage-label { font-weight:bold; }

@@ -412,6 +412,8 @@ document.addEventListener('submit',async event=>{
       byId('weekly-coverage-detail').textContent=''; byId('weekly-coverage-detail').hidden=true;
       if (!state.employees.length) return;
       const model=coverageWeekModel();
+      const gap=element('tr',undefined,'weekly-coverage-gap'); gap.setAttribute('aria-hidden','true');
+      cell(gap,'td','').colSpan=9;
       const axis=element('tr',undefined,'weekly-coverage-row weekly-coverage-axis');
       cell(axis,'th','Time coverage','weekly-coverage-label');
       for (const day of model.days) {
@@ -431,7 +433,7 @@ document.addEventListener('submit',async event=>{
         cell(row,'td','').setAttribute('aria-hidden','true');
         return row;
       });
-      byId('weekly-foot').append(axis,...rows);
+      byId('weekly-foot').append(gap,axis,...rows);
     }
     function changeShift(employeeId, day, part, value, row) {
       const week = state.weeks[state.settings.week] ||= {};
@@ -690,10 +692,10 @@ document.addEventListener('submit',async event=>{
       const summary = Oodles.summarise(state,dates);
       const coverage=state.employees.length?coverageWeekModel():null;
       const widths = [285,...Array(7).fill(145),92];
-      const headerHeight=30, rowHeight=39, footerHeight=39, coverageAxisHeight=32;
+      const headerHeight=30, rowHeight=39, footerHeight=39, coverageAxisHeight=32, coverageGap=16;
       const width=widths.reduce((sum,value)=>sum+value,0);
       const height=headerHeight*2+summary.rows.length*rowHeight+footerHeight+
-        (coverage?coverageAxisHeight+coverage.roles.reduce((sum,role)=>sum+role.height,0):0);
+        (coverage?coverageGap+coverageAxisHeight+coverage.roles.reduce((sum,role)=>sum+role.height,0):0);
       const canvas=document.createElement('canvas'); canvas.width=width*2; canvas.height=height*2;
       const ctx=canvas.getContext('2d');
       if (!ctx) throw new Error('Could not create the weekly image. Please try again.');
@@ -724,7 +726,7 @@ document.addEventListener('submit',async event=>{
       summary.daily.forEach((day,index)=>{draw(x,y,widths[index+1],footerHeight,day.error?'CHECK':Oodles.hoursLabel(day.minutes),'#bfe6f2',true);x+=widths[index+1];});
       draw(x,y,widths[8],footerHeight,summary.error?'CHECK':Oodles.hoursLabel(summary.minutes),'#bfe6f2',true);
       if (coverage) {
-        let coverageY=y+footerHeight;
+        let coverageY=y+footerHeight+coverageGap;
         draw(0,coverageY,widths[0],coverageAxisHeight,'Time coverage','#ffffff',true);
         let dayX=widths[0];
         coverage.days.forEach((day,index)=>{
