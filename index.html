@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oodles scheduling</title>
-  <link rel="stylesheet" href="./styles.css?v=rounded-shifts">
+  <link rel="stylesheet" href="./styles.css?v=role-coverage">
 </head>
 <body>
   <header class="app-header">
@@ -68,6 +68,7 @@
         <div class="actions"><button id="copy-weekly-image" type="button">Copy weekly image</button><button id="weekly-image" type="button">Download weekly image</button><button id="print-week" type="button">Print week</button></div>
       </div>
       <div class="table-scroll"><table id="weekly-table" aria-label="Weekly schedule"><thead id="weekly-head"></thead><tbody id="weekly-body"></tbody><tfoot id="weekly-foot"></tfoot></table></div>
+      <p id="weekly-coverage-detail" class="coverage-detail" role="status" hidden></p>
     </section>
     <section id="payroll-panel" class="panel" aria-labelledby="payroll-title">
       <div class="section-bar"><h2 id="payroll-title">Payroll</h2><button id="payroll-xlsx" type="button">Export payroll Excel</button></div>
@@ -110,6 +111,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js?v=tags-coverage" defer></script>
-  <script src="./app.js?v=rounded-shifts" defer></script>
+  <script src="./app.js?v=role-coverage" defer></script>
 </body>
 </html>

@@ -58,27 +58,35 @@
     .coverage-filter { display:flex; align-items:center; gap:8px; font-size:14px; }
     .coverage-filter select { max-width:255px; }
     .coverage-help,.coverage-detail { color:var(--muted); font-size:13px; line-height:1.5; margin:8px 0 14px; }
-    .coverage-grid { display:grid; grid-template-columns:150px repeat(7,minmax(130px,1fr)); gap:10px; min-width:1170px; padding:0 1px 8px; }
-    .coverage-day { border-left:1px solid #95a4b3; padding-left:10px; }
+    .coverage-grid { display:grid; grid-template-columns:150px repeat(7,minmax(130px,1fr)); gap:0; min-width:1170px; border:1px solid #95a4b3; }
+    .coverage-day { border-left:1px solid #95a4b3; }
     .coverage-day-heading { height:56px; display:flex; flex-direction:column; justify-content:center; gap:6px; text-align:center; font-size:13px; }
     .coverage-count { color:var(--muted); font-size:11px; }
-    .coverage-ruler { position:relative; height:24px; margin:0 1px; }
+    .coverage-ruler { position:relative; height:24px; margin:0 6px; }
     .coverage-tick { position:absolute; top:0; transform:translateX(-50%); font-size:10px; white-space:nowrap; color:var(--muted); }
     .coverage-tick[data-edge=start] { transform:none; }
     .coverage-tick[data-edge=end] { transform:translateX(-100%); }
-    .coverage-role-label { display:flex; align-items:center; padding:4px 8px 4px 0; font-size:12px; line-height:1.3; }
+    .coverage-role-label { display:flex; align-items:center; padding:4px 10px; font-size:12px; line-height:1.3; }
     .coverage-role-label span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .coverage-role-track { position:relative; }
     .coverage-role-label,.coverage-role-track { border-bottom:1px solid #95a4b3; }
+    .coverage-role-label:nth-child(3),.coverage-role-track:nth-child(3) { border-top:1px solid #95a4b3; }
     .coverage-role-label:last-child,.coverage-role-track:last-child { border-bottom:0; }
-    .coverage-lanes { position:absolute; inset:6px 0; display:grid; grid-auto-rows:18px; pointer-events:none; }
+    .coverage-lanes { position:absolute; inset:6px; display:grid; grid-auto-rows:18px; pointer-events:none; }
     .coverage-lane { position:relative; height:18px; min-width:0; }
     .coverage-bar { position:absolute; top:0; height:18px; min-width:0; min-height:0; padding:0; border:0; border-radius:0; background:transparent; pointer-events:auto; }
     .coverage-bar::before { content:''; position:absolute; top:6px; left:1px; width:calc(100% - 2px); min-width:1px; height:6px; border-radius:999px; background:#475569; }
     .coverage-bar:hover,.coverage-bar:focus-visible { background:transparent; box-shadow:none; outline:none; z-index:2; }
     .coverage-bar:hover::before { background:#27394d; }
+    .coverage-front-only::before { background:#dc2626; }
+    .coverage-front-only:hover::before { background:#b91c1c; }
     .coverage-bar:focus-visible::before { box-shadow:0 0 0 2px #8da7c0; }
     .coverage-detail { min-height:20px; margin:8px 0; }
+    #weekly-table tfoot .weekly-coverage-row th,#weekly-table tfoot .weekly-coverage-row td { background:#fff; color:var(--ink); height:auto; padding:0; font-weight:normal; border-width:1px; }
+    #weekly-table tfoot .weekly-coverage-row .weekly-coverage-label { padding:4px 8px; text-align:left; font-size:12px; }
+    #weekly-table tfoot .weekly-coverage-axis .weekly-coverage-label { font-weight:bold; }
+    .weekly-coverage-axis .coverage-ruler { margin:6px 6px 0; }
+    .weekly-coverage-track { position:relative; }
     .payroll-controls { margin-bottom:16px; }
     #payroll-table { min-width:1850px; }
     #payroll-table .employee-head { width:225px; }
@@ -143,6 +151,8 @@
       #weekly-table .employee-head { width:190px; }
       #weekly-table .total-head { width:60px; }
       #weekly-table th,#weekly-table td { padding:5px 3px; height:28px; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+      #weekly-foot { display:table-row-group; }
+      #weekly-coverage-detail { display:none !important; }
     }
 
     .login-panel { width:min(460px,calc(100% - 32px)); margin:40px auto; }

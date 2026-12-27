@@ -7,7 +7,7 @@ const tokenKey = () => `oodles-access-token:${serverBase}`;
 // Keep only an empty template so an expired session can recreate the login form.
 const loginFormTemplate = document.getElementById('login-form').cloneNode(true);
 loginFormTemplate.reset();
-const employeeTagSuggestions = ['Chef','Trainee Chef','Front of the House','Trainee Front of the House','Trainee'];
+const employeeTagSuggestions = ['Chef','Front of the House','Trainee Chef','Trainee Front of the House','Trainee'];
 function normaliseServer(value) {
   const url = new URL(value);
   const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
@@ -248,6 +248,7 @@ document.addEventListener('submit',async event=>{
       });
       byId('weekly-body').replaceChildren(...rows);
       renderFooter('weekly-foot',summary);
+      renderWeeklyCoverage();
     }
     function renderPayroll() {
       const dates = Oodles.periodDates(state.settings.month,state.settings.half);
@@ -289,22 +290,25 @@ document.addEventListener('submit',async event=>{
       }
       byId('entry-errors').textContent = errors.join(' ');
     }
-    function renderCoverage() {
-      byId('coverage-panel').hidden = state.employees.length === 0;
-      const select = byId('coverage-tag'), previous = select.value;
+    function coverageClock(minute) {
+      return Oodles.formatClock(`${String(Math.floor(minute/60)%24).padStart(2,'0')}:${String(minute%60).padStart(2,'0')}`);
+    }
+    function coverageWeekModel(tag = '') {
+      const employeesById = new Map(state.employees.map(employee=>[employee.id,employee]));
+      const frontOnlyIds = new Set(state.employees.filter(employee=>{
+        const tags=(employee.tags || []).flatMap(tag=>tag.split('+').map(value=>value.toLowerCase().replace(/\s+/g,'')));
+        return tags.includes('chef') && (tags.includes('frontofthehouse') || tags.includes('frontofhouse'));
+      }).map(employee=>employee.id));
+      // Assign combined Chef + Front coverage once while retaining the saved employee tags.
+      const coverageState = {...state,employees:state.employees.map(employee=>frontOnlyIds.has(employee.id)
+        ? {...employee,tags:['Front of the House']} : employee)};
       const tagNames = new Map(employeeTagSuggestions.map(tag=>[tag.toLowerCase(),tag]));
-      for (const employee of state.employees) for (const tag of employee.tags || []) {
+      for (const employee of coverageState.employees) for (const tag of employee.tags || []) {
         if (!tagNames.has(tag.toLowerCase())) tagNames.set(tag.toLowerCase(),tag);
       }
-      const all = element('option','All employees'); all.value = '';
-      select.replaceChildren(all,...[...tagNames.values()].map(tag=>{
-        const option = element('option',tag); option.value = tag; return option;
-      }));
-      select.value = [...tagNames.values()].includes(previous) ? previous : '';
-      const days = weeklyDates().map(date=>Oodles.coverageFor(state,date,select.value));
+      const days = weeklyDates().map(date=>Oodles.coverageFor(coverageState,date,tag));
       const first = Math.min(...days.map(day=>day.open)), last = Math.max(...days.map(day=>day.close));
       const position = minute => (minute-first)/(last-first)*100;
-      const clock = minute => Oodles.formatClock(`${String(Math.floor(minute/60)%24).padStart(2,'0')}:${String(minute%60).padStart(2,'0')}`);
       // Earliest starts first: a handoff at the previous end reuses that line.
       function packLanes(records) {
         const lanes = [];
@@ -317,14 +321,14 @@ document.addEventListener('submit',async event=>{
       }
       const roleTags = new Map();
       let untagged = false;
-      for (const employee of Oodles.visibleEmployees(state,weeklyDates())) {
+      for (const employee of Oodles.visibleEmployees(coverageState,weeklyDates())) {
         if (!employee.tags?.length) untagged = true;
         for (const tag of employee.tags || []) roleTags.set(tag.toLowerCase(),tagNames.get(tag.toLowerCase()));
       }
-      const roles = (select.value ? [select.value] : [...tagNames.values()].filter(tag=>roleTags.has(tag.toLowerCase())))
+      const roles = (tag ? [tag] : [...tagNames.values()].filter(value=>roleTags.has(value.toLowerCase())))
         .map(tag=>({label:tag,matches:employee=>(employee.tags || []).some(value=>value.toLowerCase()===tag.toLowerCase())}));
-      if (!select.value && untagged) roles.push({label:'No tags',matches:employee=>!employee.tags?.length});
-      if (!roles.length) roles.push({label:select.value || 'No tags',matches:()=>false});
+      if (!tag && untagged) roles.push({label:'No tags',matches:employee=>!employee.tags?.length});
+      if (!roles.length) roles.push({label:tag || 'No tags',matches:()=>false});
       for (const role of roles) {
         role.days = days.map(day=>{
           const records = day.shifts.filter(record=>role.matches(record.employee));
@@ -332,6 +336,51 @@ document.addEventListener('submit',async event=>{
         });
         role.height = Math.max(1,...role.days.map(day=>day.lanes.length))*18+12;
       }
+      return {days,roles,first,last,position,employeesById,frontOnlyIds,tags:[...tagNames.values()]};
+    }
+    function coverageRuler(day,model) {
+      const ruler=element('div',undefined,'coverage-ruler');
+      const middle=Math.round((day.open+day.close)/120)*60;
+      const ticks=[day.open,...(middle>day.open && middle<day.close ? [middle] : []),day.close];
+      for (const minute of ticks) {
+        const tick=element('span',`${coverageClock(minute)}${minute>=1440?' +1':''}`,'coverage-tick');
+        tick.style.left=`${model.position(minute)}%`;
+        tick.dataset.edge=minute===model.first?'start':minute===model.last?'end':'middle';
+        if (minute===day.close) tick.title='CLOSE';
+        ruler.append(tick);
+      }
+      return ruler;
+    }
+    function coverageLaneElements(recordsByLane,index,model,detailTarget) {
+      const lanes=element('div',undefined,'coverage-lanes');
+      for (const records of recordsByLane) {
+        const lane=element('div',undefined,'coverage-lane');
+        for (const record of records) {
+          const employee=model.employeesById.get(record.employee.id), date=model.days[index].date;
+          const bar=element('button',undefined,model.frontOnlyIds.has(employee.id)?'coverage-bar coverage-front-only':'coverage-bar'); bar.type='button';
+          const detail=`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(date)} · ${employee.name} · ${(employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
+          bar.dataset.employeeId=employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end; bar.dataset.date=date;
+          bar.title=detail; bar.setAttribute('aria-label',detail);
+          bar.style.left=`${model.position(record.start)}%`; bar.style.width=`${model.position(record.end)-model.position(record.start)}%`;
+          const describe=()=>{byId(detailTarget).textContent=detail;byId(detailTarget).hidden=false;};
+          bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
+          lane.append(bar);
+        }
+        lanes.append(lane);
+      }
+      return lanes;
+    }
+    function renderCoverage() {
+      byId('coverage-panel').hidden = state.employees.length === 0;
+      const allModel=coverageWeekModel();
+      const select=byId('coverage-tag'), previous=select.value;
+      const all=element('option','All employees'); all.value='';
+      select.replaceChildren(all,...allModel.tags.map(tag=>{
+        const option=element('option',tag);option.value=tag;return option;
+      }));
+      select.value=allModel.tags.includes(previous)?previous:'';
+      const model=select.value?coverageWeekModel(select.value):allModel;
+      const {days,roles}=model;
       const labels = element('div',undefined,'coverage-roles');
       labels.append(element('div','Role','coverage-day-heading'),element('div',undefined,'coverage-ruler'));
       for (const role of roles) {
@@ -345,36 +394,11 @@ document.addEventListener('submit',async event=>{
         const heading = element('div',undefined,'coverage-day-heading');
         heading.append(element('strong',`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)}`),
           element('span',`${day.shifts.length} scheduled · peak ${day.peak}`,'coverage-count'));
-        const ruler = element('div',undefined,'coverage-ruler');
-        const middle = Math.round((day.open+day.close)/120)*60;
-        const ticks = [day.open,...(middle>day.open && middle<day.close ? [middle] : []),day.close];
-        for (const minute of ticks) {
-          const tick = element('span',`${clock(minute)}${minute>=1440?' +1':''}`,'coverage-tick');
-          tick.style.left=`${position(minute)}%`;
-          tick.dataset.edge=minute===first?'start':minute===last?'end':'middle';
-          if (minute===day.close) tick.title='CLOSE';
-          ruler.append(tick);
-        }
-        column.append(heading,ruler);
+        column.append(heading,coverageRuler(day,model));
         for (const role of roles) {
           const track = element('div',undefined,'coverage-role-track');
           track.dataset.role=role.label; track.style.height=`${role.height}px`;
-          const lanes = element('div',undefined,'coverage-lanes');
-          for (const records of role.days[index].lanes) {
-            const lane=element('div',undefined,'coverage-lane');
-            for (const record of records) {
-              const bar=element('button',undefined,'coverage-bar'); bar.type='button';
-              const detail=`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)} · ${record.employee.name} · ${(record.employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
-              bar.dataset.employeeId=record.employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end;
-              bar.title=detail; bar.setAttribute('aria-label',`${role.label}: ${detail}`);
-              bar.style.left=`${position(record.start)}%`; bar.style.width=`${position(record.end)-position(record.start)}%`;
-              const describe=()=>{byId('coverage-detail').textContent=detail;byId('coverage-detail').hidden=false;};
-              bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
-              lane.append(bar);
-            }
-            lanes.append(lane);
-          }
-          track.append(lanes); column.append(track);
+          track.append(coverageLaneElements(role.days[index].lanes,index,model,'coverage-detail')); column.append(track);
         }
         return column;
       });
@@ -383,6 +407,31 @@ document.addEventListener('submit',async event=>{
       byId('coverage-detail').hidden = true;
       byId('coverage-warning').hidden = !invalid;
       byId('coverage-warning').textContent = `${invalid} incomplete or invalid shift${invalid===1?' is':'s are'} not drawn. Correct CHECK entries above to include them in coverage.`;
+    }
+    function renderWeeklyCoverage() {
+      byId('weekly-coverage-detail').textContent=''; byId('weekly-coverage-detail').hidden=true;
+      if (!state.employees.length) return;
+      const model=coverageWeekModel();
+      const axis=element('tr',undefined,'weekly-coverage-row weekly-coverage-axis');
+      cell(axis,'th','Time coverage','weekly-coverage-label');
+      for (const day of model.days) {
+        const td=cell(axis,'td'); td.dataset.date=day.date; td.append(coverageRuler(day,model));
+      }
+      cell(axis,'td','').setAttribute('aria-hidden','true');
+      const rows=model.roles.map(role=>{
+        const row=element('tr',undefined,'weekly-coverage-row'); row.dataset.role=role.label;
+        const label=cell(row,'th',role.label,'weekly-coverage-label'); label.scope='row';
+        for (const [index,day] of model.days.entries()) {
+          const td=cell(row,'td'); td.dataset.date=day.date;
+          const track=element('div',undefined,'weekly-coverage-track'); track.style.height=`${role.height}px`;
+          track.dataset.role=role.label; track.dataset.date=day.date;
+          track.append(coverageLaneElements(role.days[index].lanes,index,model,'weekly-coverage-detail'));
+          td.append(track);
+        }
+        cell(row,'td','').setAttribute('aria-hidden','true');
+        return row;
+      });
+      byId('weekly-foot').append(axis,...rows);
     }
     function changeShift(employeeId, day, part, value, row) {
       const week = state.weeks[state.settings.week] ||= {};
@@ -639,10 +688,12 @@ document.addEventListener('submit',async event=>{
     function renderWeeklyCanvas() {
       const dates = weeklyDates();
       const summary = Oodles.summarise(state,dates);
+      const coverage=state.employees.length?coverageWeekModel():null;
       const widths = [285,...Array(7).fill(145),92];
-      const headerHeight=30, rowHeight=39, footerHeight=39;
+      const headerHeight=30, rowHeight=39, footerHeight=39, coverageAxisHeight=32;
       const width=widths.reduce((sum,value)=>sum+value,0);
-      const height=headerHeight*2+summary.rows.length*rowHeight+footerHeight;
+      const height=headerHeight*2+summary.rows.length*rowHeight+footerHeight+
+        (coverage?coverageAxisHeight+coverage.roles.reduce((sum,role)=>sum+role.height,0):0);
       const canvas=document.createElement('canvas'); canvas.width=width*2; canvas.height=height*2;
       const ctx=canvas.getContext('2d');
       if (!ctx) throw new Error('Could not create the weekly image. Please try again.');
@@ -672,6 +723,43 @@ document.addEventListener('submit',async event=>{
       draw(x,y,widths[0],footerHeight,'TOTAL','#bfe6f2',true); x+=widths[0];
       summary.daily.forEach((day,index)=>{draw(x,y,widths[index+1],footerHeight,day.error?'CHECK':Oodles.hoursLabel(day.minutes),'#bfe6f2',true);x+=widths[index+1];});
       draw(x,y,widths[8],footerHeight,summary.error?'CHECK':Oodles.hoursLabel(summary.minutes),'#bfe6f2',true);
+      if (coverage) {
+        let coverageY=y+footerHeight;
+        draw(0,coverageY,widths[0],coverageAxisHeight,'Time coverage','#ffffff',true);
+        let dayX=widths[0];
+        coverage.days.forEach((day,index)=>{
+          const w=widths[index+1];
+          draw(dayX,coverageY,w,coverageAxisHeight,'','#ffffff');
+          const middle=Math.round((day.open+day.close)/120)*60;
+          const ticks=[day.open,...(middle>day.open && middle<day.close?[middle]:[]),day.close];
+          ctx.font='10px Arial';ctx.fillStyle='#5a6b79';ctx.textBaseline='middle';
+          for (const minute of ticks) {
+            ctx.textAlign=minute===coverage.first?'left':minute===coverage.last?'right':'center';
+            ctx.fillText(`${coverageClock(minute)}${minute>=1440?' +1':''}`,
+              dayX+6+(w-12)*coverage.position(minute)/100,coverageY+coverageAxisHeight/2);
+          }
+          dayX+=w;
+        });
+        draw(dayX,coverageY,widths[8],coverageAxisHeight,'','#ffffff');
+        coverageY+=coverageAxisHeight;
+        for (const role of coverage.roles) {
+          draw(0,coverageY,widths[0],role.height,role.label,'#ffffff');dayX=widths[0];
+          coverage.days.forEach((day,index)=>{
+            const w=widths[index+1];
+            draw(dayX,coverageY,w,role.height,'','#ffffff');
+            role.days[index].lanes.forEach((records,laneIndex)=>{
+              for (const record of records) {
+                const barX=dayX+6+(w-12)*coverage.position(record.start)/100+1;
+                const barWidth=Math.max(1,(w-12)*(coverage.position(record.end)-coverage.position(record.start))/100-2);
+                ctx.fillStyle=coverage.frontOnlyIds.has(record.employee.id)?'#dc2626':'#475569';
+                ctx.beginPath();ctx.roundRect(barX,coverageY+12+laneIndex*18,barWidth,6,Math.min(3,barWidth/2));ctx.fill();
+              }
+            });
+            dayX+=w;
+          });
+          draw(dayX,coverageY,widths[8],role.height,'','#ffffff');coverageY+=role.height;
+        }
+      }
       return canvas;
     }
     function weeklyImageBlob() {

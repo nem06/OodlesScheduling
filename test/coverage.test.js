@@ -6,7 +6,7 @@ const path=require('node:path');
 const {JSDOM}=require('jsdom');
 const Oodles=require('../core');
 
-async function openCoverage() {
+async function openCoverage({dualRoles=false}={}) {
   const html=await fs.readFile(path.join(__dirname,'../index.html'),'utf8');
   const scripts=await Promise.all(['core.js','app.js'].map(file=>fs.readFile(path.join(__dirname,'..',file),'utf8')));
   const window=new JSDOM(html,{url:'https://ui.example.test/',runScripts:'outside-only'}).window;
@@ -21,12 +21,22 @@ async function openCoverage() {
     {id:'E005',name:'Trainee Chef',tags:['Chef','Trainee'],color:'#fff1ac',active:true},
     {id:'E006',name:'Without Tags',tags:[],color:'#dbd5f6',active:true}
   ];
+  if (dualRoles) employees.push(
+    {id:'E007',name:'Chef and Front',tags:['Chef','Front of the House','Shift lead'],color:'#f8cdd0',active:true},
+    {id:'E008',name:'Combined Tag',tags:['Chef + Front of the House'],color:'#bfe8e0',active:true},
+    {id:'E009',name:'Trainee Role',tags:['Trainee Chef'],color:'#f0cfea',active:true}
+  );
   const week=Object.fromEntries(employees.map(employee=>[employee.id,Array.from({length:7},()=>({start:'',end:''}))]));
   week.E001[0]={start:'11:00',end:'17:00'};week.E002[0]={start:'17:00',end:'23:00'};
   week.E004[0]={start:'11:00',end:'CLOSE'};
   week.E001[4]={start:'17:00',end:'23:00'};week.E002[4]={start:'23:00',end:'CLOSE'};
   week.E003[4]={start:'00:00',end:'02:00'};
   week.E005[6]={start:'11:00',end:'CLOSE'};week.E006[2]={start:'11:00',end:'CLOSE'};
+  if (dualRoles) {
+    week.E007[0]={start:'12:00',end:'CLOSE'};
+    week.E008[0]={start:'17:00',end:'CLOSE'};
+    week.E009[0]={start:'19:00',end:'CLOSE'};
+  }
   const data={schemaVersion:1,savedAt:null,employees,weeks:{'2026-12-21':week},
     businessHours:Oodles.defaultBusinessHours(),settings:{week:'2026-12-21',month:'2026-12',half:'2'}};
   const writes=[];
@@ -45,7 +55,7 @@ async function openCoverage() {
   const role=(date,name)=>[...day(date).querySelectorAll('.coverage-role-track')].find(track=>track.dataset.role===name);
   const edit=(node,value)=>{node.value=value;node.dispatchEvent(new window.Event('change',{bubbles:true}));};
   const shift=(id,day,part)=>window.document.querySelector(`tr[data-employee-id="${id}"] select[data-day="${day}"][data-part="${part}"]`);
-  return {window,day,role,edit,shift,writes};
+  return {window,day,role,edit,shift,writes,data};
 }
 
 test('horizontal role coverage reuses one line for back-to-back shifts and adds lines only for overlaps',async()=>{
@@ -110,5 +120,39 @@ test('horizontal lanes handle midnight, multiple tags, untagged employees and ro
     edit(filter,'');
     assert.equal(role('2026-12-21','Front of the House').querySelectorAll('.coverage-lane').length,1);
     assert.equal(writes.length,0,'Changing coverage filters must not save or edit schedules.');
+  } finally {window.close();}
+});
+
+test('Chef + Front employees appear only in Front of the House in red, with original tags and accurate filtered counts',async()=>{
+  const {window,day,role,edit,writes,data}=await openCoverage({dualRoles:true});
+  try {
+    const monday='2026-12-21';
+    const labels=[...window.document.querySelectorAll('.coverage-role-label')].map(label=>label.textContent);
+    assert.deepEqual(labels.slice(0,3),['Chef','Front of the House','Trainee Chef']);
+    assert.equal(labels.includes('Shift lead'),false,'A combined-role employee appears only in the Front row.');
+    for (const id of ['E007','E008']) {
+      const bars=[...window.document.querySelectorAll(`#coverage-grid .coverage-bar[data-employee-id="${id}"]`)];
+      assert.equal(bars.length,1);
+      assert.equal(bars[0].closest('.coverage-role-track').dataset.role,'Front of the House');
+      assert.equal(bars[0].classList.contains('coverage-front-only'),true);
+      assert.equal(role(monday,'Chef').querySelector(`[data-employee-id="${id}"]`),null);
+      const weeklyBars=[...window.document.querySelectorAll(`#weekly-foot .coverage-bar[data-employee-id="${id}"]`)];
+      assert.equal(weeklyBars.length,1);assert.equal(weeklyBars[0].classList.contains('coverage-front-only'),true);
+    }
+    assert.equal(role(monday,'Front of the House').querySelector('[data-employee-id="E004"]').classList.contains('coverage-front-only'),false);
+    assert.match(day(monday).textContent,/6 scheduled · peak 5/);
+    role(monday,'Front of the House').querySelector('[data-employee-id="E007"]').click();
+    assert.match(window.document.getElementById('coverage-detail').textContent,/Chef and Front · Chef \+ Front of the House \+ Shift lead/);
+    const filter=window.document.getElementById('coverage-tag');
+    edit(filter,'Chef');
+    assert.deepEqual([...day(monday).querySelectorAll('.coverage-bar')].map(bar=>bar.dataset.employeeId),['E001','E002']);
+    assert.match(day(monday).textContent,/2 scheduled · peak 1/);
+    edit(filter,'Front of the House');
+    assert.equal(day(monday).querySelectorAll('.coverage-bar').length,3);
+    assert.equal(day(monday).querySelectorAll('.coverage-front-only').length,2);
+    assert.match(day(monday).textContent,/3 scheduled · peak 3/);
+    assert.deepEqual(data.employees.find(employee=>employee.id==='E007').tags,['Chef','Front of the House','Shift lead']);
+    assert.deepEqual(data.employees.find(employee=>employee.id==='E008').tags,['Chef + Front of the House']);
+    assert.equal(writes.length,0,'Coverage placement must not change saved employee tags or schedules.');
   } finally {window.close();}
 });
