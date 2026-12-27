@@ -76,6 +76,15 @@ test('horizontal role coverage reuses one line for back-to-back shifts and adds 
     assert.equal(role(monday,'Chef').querySelectorAll('.coverage-lane').length,1,'Separate shifts with a real gap can still reuse a line.');
     const separated=[...role(monday,'Chef').querySelectorAll('.coverage-bar')];
     assert.ok(Number.parseFloat(separated[0].style.left)+Number.parseFloat(separated[0].style.width)<Number.parseFloat(separated[1].style.left),'A real gap stays blank between segments.');
+    edit(shift('E001',0,'end'),'19:00');
+    edit(shift('E002',0,'start'),'17:00');
+    edit(shift('E002',0,'end'),'CLOSE');
+    const requestedRows=role(monday,'Chef').querySelectorAll('.coverage-lane');
+    assert.equal(requestedRows.length,2,'11–19 and 17–CLOSE require two rows.');
+    assert.equal(requestedRows[0].querySelector('.coverage-bar').dataset.employeeId,'E001');
+    assert.equal(requestedRows[1].querySelector('.coverage-bar').dataset.employeeId,'E002','The later overlapping shift goes on the second row.');
+    requestedRows[1].querySelector('.coverage-bar').click();
+    assert.match(window.document.getElementById('coverage-detail').textContent,/Second Chef · Chef · 5 TO CLOSE/);
   } finally {window.close();}
 });
 

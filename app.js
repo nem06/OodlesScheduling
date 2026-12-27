@@ -362,14 +362,12 @@ document.addEventListener('submit',async event=>{
           const lanes = element('div',undefined,'coverage-lanes');
           for (const records of role.days[index].lanes) {
             const lane=element('div',undefined,'coverage-lane');
-            for (const [segmentIndex,record] of records.entries()) {
+            for (const record of records) {
               const bar=element('button',undefined,'coverage-bar'); bar.type='button';
               const detail=`${Oodles.DAY_NAMES[index]} ${Oodles.shortDate(day.date)} · ${record.employee.name} · ${(record.employee.tags || []).join(' + ') || 'No tags'} · ${record.label}`;
               bar.dataset.employeeId=record.employee.id; bar.dataset.start=record.start; bar.dataset.end=record.end;
               bar.title=detail; bar.setAttribute('aria-label',`${role.label}: ${detail}`);
               bar.style.left=`${position(record.start)}%`; bar.style.width=`${position(record.end)-position(record.start)}%`;
-              bar.classList.toggle('coverage-joined-start',records[segmentIndex-1]?.end===record.start);
-              bar.classList.toggle('coverage-joined-end',records[segmentIndex+1]?.start===record.end);
               const describe=()=>{byId('coverage-detail').textContent=detail;byId('coverage-detail').hidden=false;};
               bar.addEventListener('focus',describe); bar.addEventListener('click',describe);
               lane.append(bar);

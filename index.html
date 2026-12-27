@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oodles scheduling</title>
-  <link rel="stylesheet" href="./styles.css?v=clear-coverage">
+  <link rel="stylesheet" href="./styles.css?v=rounded-shifts">
 </head>
 <body>
   <header class="app-header">
@@ -56,7 +56,7 @@
           <h3 id="coverage-title">Time coverage</h3>
           <label class="coverage-filter">Tag <select id="coverage-tag" aria-label="Filter time coverage by employee tag"><option value="">All employees</option></select></label>
         </div>
-        <p class="coverage-help">Back-to-back shifts share a line. Select a segment for details. +1 means the following day.</p>
+        <p class="coverage-help">Rounded ends mark each shift. Back-to-back shifts share a row; overlapping shifts use extra rows. Select a segment for details. +1 means the following day.</p>
         <div class="table-scroll"><div id="coverage-grid" class="coverage-grid" aria-label="Weekly employee time coverage"></div></div>
         <p id="coverage-detail" class="coverage-detail" role="status" hidden></p>
         <p id="coverage-warning" class="dialog-error" role="status" hidden></p>
@@ -110,6 +110,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="./config.js" defer></script>
   <script src="./core.js?v=tags-coverage" defer></script>
-  <script src="./app.js?v=clean-coverage" defer></script>
+  <script src="./app.js?v=rounded-shifts" defer></script>
 </body>
 </html>
